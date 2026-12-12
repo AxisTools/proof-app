@@ -59,37 +59,6 @@ struct HomeView: View {
                     }
                 }
 
-                IceCard {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("Scenes").font(.system(size: 17, weight: .bold)).foregroundStyle(Ice.ink)
-                            Spacer()
-                            Text("One Tap, Whole Job").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ice.secondary)
-                        }
-                        HStack(spacing: 8) {
-                            ForEach(AxisScene.all) { scene in
-                                Button { Haptics.tap(); store.runScene(scene) } label: {
-                                    VStack(spacing: 5) {
-                                        Image(systemName: scene.icon)
-                                            .font(.system(size: 18, weight: .semibold))
-                                            .foregroundStyle(store.activeScene == scene.key ? .white : Ice.blue)
-                                        Text(scene.label).font(.system(size: 13, weight: .bold))
-                                            .foregroundStyle(store.activeScene == scene.key ? .white : Ice.ink)
-                                        Text(scene.blurb).font(.system(size: 10, weight: .medium))
-                                            .foregroundStyle(store.activeScene == scene.key ? .white.opacity(0.85) : Ice.secondary)
-                                            .lineLimit(1)
-                                    }
-                                    .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .fill(store.activeScene == scene.key ? Ice.blue : Ice.ink.opacity(0.05)))
-                                }.buttonStyle(.plain).disabled(store.sceneBusy)
-                            }
-                        }
-                        Text(store.sceneProof).font(.system(size: 13)).foregroundStyle(Ice.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
                 HStack(spacing: 12) {
                     Button { devicesAnchor = "lights"; tab = 1 } label: {
                         IceCard(dark: lightsOn) {
