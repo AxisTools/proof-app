@@ -119,6 +119,7 @@ struct RightNowPreview: View {
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
         }
+        .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear {
             withAnimation(.spring(response: 0.62, dampingFraction: 0.78)) { entered = true }
