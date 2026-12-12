@@ -64,19 +64,19 @@ struct LifeView: View {
 
     var dark: Bool { design.config.isDark }
     var gap: CGFloat { gapMode == "Airy" ? 14 : gapMode == "Tight" ? 8 : 10 }
-    var ink: Color { design.color(dark ? "#F5F7FA" : "#0B1017") }
-    var secondary: Color { design.color(dark ? "#A8B3C2" : "#3E4959") }
-    var canvas: Color { design.color(dark ? "#000000" : "#F6F9FC") }
-    var panel: Color { design.color(dark ? "#111419" : "#FFFFFF") }
+    var ink: Color { design.config.color(dark ? "#F5F7FA" : "#0B1017") }
+    var secondary: Color { design.config.color(dark ? "#A8B3C2" : "#3E4959") }
+    var canvas: Color { design.config.color(dark ? "#000000" : "#F6F9FC") }
+    var panel: Color { design.config.color(dark ? "#111419" : "#FFFFFF") }
 
     func accent(_ hex: String) -> Color {
-        if dark { return design.color(hex) }
+        if dark { return design.config.color(hex) }
         switch hex.uppercased() {
-        case "#22C55E": return design.color("#16A34A")
-        case "#FFFFFF": return design.color("#111827")
-        case "#F43F5E": return design.color("#E11D48")
-        case "#38BDF8": return design.color("#0284C7")
-        default: return design.color(hex)
+        case "#22C55E": return design.config.color("#16A34A")
+        case "#FFFFFF": return design.config.color("#111827")
+        case "#F43F5E": return design.config.color("#E11D48")
+        case "#38BDF8": return design.config.color("#0284C7")
+        default: return design.config.color(hex)
         }
     }
     func fillColor(_ a: Color) -> Color {
@@ -324,7 +324,7 @@ struct LifeView: View {
             .foregroundStyle(name == "Delete" ? Color.white : ink)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(name == "Delete" ? design.color("#A00200") : ink.opacity(0.06)))
+                .fill(name == "Delete" ? design.config.color("#A00200") : ink.opacity(0.06)))
             .accessibilityLabel(name)
     }
 
@@ -333,7 +333,7 @@ struct LifeView: View {
             .font(EarnFont.bold(13))
             .foregroundStyle(selected ? Color.white : ink)
             .frame(minHeight: 44).padding(.horizontal, 14)
-            .background(Capsule().fill(selected ? design.color("#A00200") : ink.opacity(0.06)))
+            .background(Capsule().fill(selected ? design.config.color("#A00200") : ink.opacity(0.06)))
             .accessibilityLabel(name)
     }
 
