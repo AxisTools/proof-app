@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: macos-latest
@@ -30,6 +33,10 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Make icon
+        run: |
+          echo 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAEElEQVR4nGNgGAWjYBTAAAADEAABPywr7AAAAABJRU5ErkJggg==' | base64 -d > ProofApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          sips -z 1024 1024 ProofApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png
       - run: brew install xcodegen && xcodegen generate
       - name: Boot simulator and record real tap footage
         run: |
