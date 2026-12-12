@@ -15,12 +15,12 @@ struct LifeView: View {
                     IceCard(blue: true) {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("Next Move").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+                                Text("Next Move").font(DesignFont.f(18, .bold)).foregroundStyle(.white)
                                 Text(store.nextMove.hasPrefix("Tap to set") ? "Tap to set" : store.nextMove)
-                                    .font(.system(size: 14)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                                    .font(DesignFont.f(14)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
                             }
                             Spacer()
-                            Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
+                            Image(systemName: "chevron.right").font(DesignFont.f(15, .semibold)).foregroundStyle(.white.opacity(0.8))
                         }.padding(.vertical, 6)
                     }
                 }.buttonStyle(.plain)
@@ -28,12 +28,12 @@ struct LifeView: View {
                 IceCard {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Pushups").font(.system(size: 18, weight: .bold)).foregroundStyle(Ice.ink)
-                            Text("\(store.pushupsToday) · Today · Goal \(store.pushupGoal)").font(.system(size: 13)).foregroundStyle(Ice.secondary)
+                            Text("Pushups").font(DesignFont.f(18, .bold)).foregroundStyle(Ice.ink)
+                            Text("\(store.pushupsToday) · Today · Goal \(store.pushupGoal)").font(DesignFont.f(13)).foregroundStyle(Ice.secondary)
                         }
                         Spacer()
                         Button("+10") { store.pushupsToday += 10; Haptics.tap(); store.logActivity("Pushups · +10") }
-                            .font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                            .font(DesignFont.f(15, .bold)).foregroundStyle(.white)
                             .padding(.horizontal, 18).padding(.vertical, 10)
                             .background(Capsule().fill(Ice.blue))
                     }.padding(.vertical, 4)
@@ -42,8 +42,8 @@ struct LifeView: View {
                 IceCard {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Focus").font(.system(size: 18, weight: .bold)).foregroundStyle(Ice.ink)
-                            Text(focusOn ? "Active · Tap to stop" : "Ready · Tap to start").font(.system(size: 13)).foregroundStyle(Ice.secondary)
+                            Text("Focus").font(DesignFont.f(18, .bold)).foregroundStyle(Ice.ink)
+                            Text(focusOn ? "Active · Tap to stop" : "Ready · Tap to start").font(DesignFont.f(13)).foregroundStyle(Ice.secondary)
                         }
                         Spacer()
                         Button {
@@ -52,14 +52,14 @@ struct LifeView: View {
                             Haptics.tap()
                         } label: {
                             Image(systemName: focusOn ? "pause.fill" : "play.fill")
-                                .font(.system(size: 22, weight: .bold)).foregroundStyle(Ice.blue)
+                                .font(DesignFont.f(22, .bold)).foregroundStyle(Ice.blue)
                         }.buttonStyle(.plain)
                     }.padding(.vertical, 4)
                 }
 
                 IceCard {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("DAILY SUBPAGES").font(.system(size: 12, weight: .bold)).tracking(0.6).foregroundStyle(Ice.secondary)
+                        Text("DAILY SUBPAGES").font(DesignFont.f(12, .bold)).tracking(0.6).foregroundStyle(Ice.secondary)
                         IceRow(icon: "briefcase", title: "Job & Money", subtitle: "Shift & Log") { sheet = "job" }
                         Divider()
                         IceRow(icon: "car", title: "Car", subtitle: "Cruze Care") { sheet = "car" }
@@ -72,11 +72,11 @@ struct LifeView: View {
 
                 HStack(spacing: 12) {
                     Button("Undo 10") { store.pushupsToday = max(0, store.pushupsToday - 10) }
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Ice.ink)
+                        .font(DesignFont.f(14, .semibold)).foregroundStyle(Ice.ink)
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(RoundedRectangle(cornerRadius: 16).fill(Ice.card))
                     Button("Reset Today") { store.pushupsToday = 0 }
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(.red)
+                        .font(DesignFont.f(14, .semibold)).foregroundStyle(.red)
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(RoundedRectangle(cornerRadius: 16).fill(Ice.card))
                 }

@@ -12,6 +12,33 @@ struct DeviceItem: Identifiable {
     var port: UInt16?
 }
 
+// Ascend v10: five scenes, one tap, whole job. The hub owns the real
+// definitions (action "scenes"); this list mirrors names and icons only,
+// so Home, Devices, and AI can never drift into separate scene defs.
+struct AxisScene: Identifiable {
+    var id: String { key }
+    let key: String
+    let label: String
+    let icon: String
+    let blurb: String
+    static let all: [AxisScene] = [
+        AxisScene(key: "wake", label: "Wake", icon: "sunrise", blurb: "Warm 70"),
+        AxisScene(key: "focus", label: "Focus", icon: "lamp.desk", blurb: "Clean 80"),
+        AxisScene(key: "game", label: "Game", icon: "gamecontroller", blurb: "Ambient TV"),
+        AxisScene(key: "sleep", label: "Sleep", icon: "moon", blurb: "Soft 15"),
+        AxisScene(key: "leave", label: "Leave", icon: "door.left.hand.open", blurb: "Off + radar"),
+    ]
+    static func named(_ text: String) -> AxisScene? {
+        let lower = text.lowercased()
+        if lower.contains("wake") || lower.contains("morning") || lower.contains("calm") { return all[0] }
+        if lower.contains("focus") || lower.contains("work") { return all[1] }
+        if lower.contains("game") || lower.contains("ambient") || lower.contains("gaming") { return all[2] }
+        if lower.contains("sleep") || lower.contains("night") || lower.contains("bed") { return all[3] }
+        if lower.contains("leave") || lower.contains("leaving") || lower.contains("lights off") { return all[4] }
+        return nil
+    }
+}
+
 enum CheckState: Equatable {
     case unknown
     case checking
@@ -63,6 +90,13 @@ final class PanelStore {
     var lastHubAt: Date?
     var hubLatencyMs: Int?
     var hubReason: String = "Not checked yet"
+    // Safety card state, saved on phone, enforced again in the hub.
+    var nightCapOn: Bool { didSet { UserDefaults.standard.set(nightCapOn, forKey: "nightCapOn") } }
+    var confirmAIWrites: Bool { didSet { UserDefaults.standard.set(confirmAIWrites, forKey: "confirmAIWrites") } }
+    var restoreRedAfterTest: Bool { didSet { UserDefaults.standard.set(restoreRedAfterTest, forKey: "restoreRedAfterTest") } }
+    var activeScene: String = ""
+    var sceneProof: String = "Tap a scene. Proof shows here after the hub checks the strip."
+    var sceneBusy = false
 
     var updatedText: String {
         guard let lastChecked else { return "Not checked yet" }
@@ -90,6 +124,9 @@ final class PanelStore {
         pushupsToday = d.integer(forKey: "pushupsToday")
         pushupGoal = d.object(forKey: "pushupGoal") as? Int ?? 50
         hubCode = d.string(forKey: "hubCode") ?? ""
+        nightCapOn = d.object(forKey: "nightCapOn") as? Bool ?? true
+        confirmAIWrites = d.object(forKey: "confirmAIWrites") as? Bool ?? true
+        restoreRedAfterTest = d.object(forKey: "restoreRedAfterTest") as? Bool ?? true
         // Instant open: last known status shows immediately, fresh checks run behind it.
         if let saved = d.dictionary(forKey: "cachedChecks") as? [String: String] {
             for (name, raw) in saved {
@@ -255,7 +292,7 @@ extension PanelStore {
     // Direct input and output: Axis sends one safe action to the hub on the
     // mini PC. The hub does the work on the real device and answers with
     // what happened, plus live fields (lights, radar, screenshot image).
-    func hubAction(_ action: String, label: String, params: [String: Any] = [:]) {
+    func hubAction(_ action: String, label: String, params: [String: Any] = [:], completion: ((String, Bool) -> Void)? = nil) {
         let started = Date()
         hubBusy = true
         if action.hasPrefix("lights") { lightsMessage = "Sending: \(label)..." }
@@ -272,8 +309,14 @@ extension PanelStore {
         request.timeoutInterval = 15
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if !hubCode.isEmpty { request.setValue(hubCode, forHTTPHeaderField: "X-Axis-Code") }
+        var sentParams = params
+        // One tap, one key. A double tap or retry inside 10 minutes
+        // returns the first hub result instead of writing twice.
+        if action.hasPrefix("lights") && sentParams["idempotency_key"] == nil {
+            sentParams["idempotency_key"] = UUID().uuidString
+        }
         request.httpBody = try? JSONSerialization.data(
-            withJSONObject: ["action": action, "params": params])
+            withJSONObject: ["action": action, "params": sentParams])
         URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -282,15 +325,18 @@ extension PanelStore {
                     self.hubOnline = false
                     self.hubLatencyMs = nil
                     self.hubReason = self.hubCode.isEmpty ? "No hub code" : "Unreachable"
-                    self.hubResult = "Hub did not answer at \(self.pcAddress):8766. Check the mini PC is on and on the same Wi-Fi."
+                    self.hubResult = "Hub did not answer at \(self.pcAddress):8766. Check the mini PC is on and on the same Wi-Fi. Nothing is confirmed."
                     if action.hasPrefix("lights") { self.lightsMessage = self.hubResult }
                     if action.hasPrefix("radar") { self.radarMessage = self.hubResult }
+                    completion?(self.hubResult, false)
                     return
                 }
                 guard let data,
                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let message = json["message"] as? String else {
-                    self.hubResult = "Hub answered. \(label) sent."
+                    // No readable proof means not confirmed. Never say sent.
+                    self.hubResult = "Hub answered with no proof. \(label) is NOT confirmed."
+                    completion?(self.hubResult, false)
                     return
                 }
                 self.hubOnline = !message.hasPrefix("Wrong hub code")
@@ -312,6 +358,12 @@ extension PanelStore {
                     }
                 }
                 if action.hasPrefix("radar") { self.radarMessage = message }
+                let verified = json["verified"] as? Bool ?? false
+                if let scene = json["scene"] as? String {
+                    self.sceneProof = message
+                    if verified { self.activeScene = scene }
+                }
+                completion?(message, verified)
                 if let encoded = json["image_jpeg_base64"] as? String,
                    let imageData = Data(base64Encoded: encoded) {
                     self.hubImageData = imageData
@@ -319,5 +371,22 @@ extension PanelStore {
                 Haptics.success()
             }
         }.resume()
+    }
+
+    // One tap, whole job. The scene only shows active after the hub
+    // readback proof comes back verified.
+    func runScene(_ scene: AxisScene, completion: ((String, Bool) -> Void)? = nil) {
+        sceneBusy = true
+        sceneProof = "Running \(scene.label). Waiting for hub proof..."
+        hubAction("lights_scene", label: scene.label,
+                  params: ["scene": scene.key]) { [weak self] message, verified in
+            self?.sceneBusy = false
+            self?.sceneProof = message
+            if verified {
+                UserDefaults.standard.set(scene.label, forKey: "lightsPreset")
+                UserDefaults.standard.set(scene.key != "leave", forKey: "lightsOn")
+            }
+            completion?(message, verified)
+        }
     }
 }

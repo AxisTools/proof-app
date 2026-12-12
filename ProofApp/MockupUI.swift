@@ -2,14 +2,17 @@ import SwiftUI
 import UIKit
 
 // Mockup-matched Clean Ice components (Gemini mockups, rated by Kayden).
+// Colors come from Design Control, so a hub or Settings change
+// restyles every screen live. Defaults are Clean Ice.
 enum Ice {
-    static let canvas = Color(red: 245/255, green: 247/255, blue: 250/255)
-    static let card = Color.white
-    static let ink = Color(red: 17/255, green: 22/255, blue: 29/255)
-    static let blue = Color(red: 0, green: 122/255, blue: 1)
+    static var design: AxisDesign { DesignStore.shared.config }
+    static var canvas: Color { design.color(design.backgroundHex) }
+    static var card: Color { design.color(design.surfaceHex) }
+    static var ink: Color { design.color(design.textHex) }
+    static var blue: Color { design.color(design.accentHex) }
     static let green = Color(red: 25/255, green: 160/255, blue: 80/255)
-    static let dark = Color(red: 22/255, green: 24/255, blue: 30/255)
-    static let secondary = Color(red: 110/255, green: 120/255, blue: 135/255)
+    static var dark: Color { design.color(design.darkHex) }
+    static var secondary: Color { design.color(design.secondaryHex) }
 }
 
 struct IceHeader: View {
@@ -23,20 +26,20 @@ struct IceHeader: View {
                 if let backTitle, let onBack {
                     Button(action: onBack) {
                         HStack(spacing: 3) {
-                            Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold))
-                            Text(backTitle).font(.system(size: 16, weight: .medium))
+                            Image(systemName: "chevron.left").font(DesignFont.f(15, .semibold))
+                            Text(backTitle).font(DesignFont.f(16, .medium))
                         }.foregroundStyle(Ice.blue)
                     }.buttonStyle(.plain)
                 } else {
-                    Text("AXIS").font(.system(size: 12, weight: .bold)).tracking(1.2).foregroundStyle(Ice.secondary)
+                    Text("AXIS").font(DesignFont.f(12, .bold)).tracking(1.2).foregroundStyle(Ice.secondary)
                 }
                 Spacer()
                 Text(Date(), format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
-                    .font(.system(size: 13, weight: .medium)).foregroundStyle(Ice.secondary)
+                    .font(DesignFont.f(13, .medium)).foregroundStyle(Ice.secondary)
             }
-            Text(title).font(.system(size: 32, weight: .bold)).foregroundStyle(Ice.ink).padding(.top, 6)
+            Text(Ice.design.label(title.lowercased(), fallback: title)).font(DesignFont.f(32, .bold)).foregroundStyle(Ice.ink).padding(.top, 6)
             if !subtitle.isEmpty {
-                Text(subtitle).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ice.blue)
+                Text(subtitle).font(DesignFont.f(17, .semibold)).foregroundStyle(Ice.blue)
             }
         }
     }
@@ -49,11 +52,11 @@ struct HubPill: View {
         HStack(spacing: 8) {
             Circle().fill(live ? Ice.green : Ice.secondary).frame(width: 9, height: 9)
             Text(live ? "Hub Connected · Live" : store.hubCode.isEmpty ? "Hub Not Set · Add Code In Control" : "Hub Offline · \(store.hubReason)")
-                .font(.system(size: 15, weight: .semibold))
+                .font(DesignFont.f(15, .semibold))
                 .foregroundStyle(live ? Ice.green : Ice.secondary)
             Spacer()
             if let ms = store.hubLatencyMs, live {
-                Text("\(ms) ms").font(.system(size: 13, weight: .medium)).foregroundStyle(Ice.green)
+                Text("\(ms) ms").font(DesignFont.f(13, .medium)).foregroundStyle(Ice.green)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 13)
@@ -69,10 +72,10 @@ struct IceCard<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         content
-            .padding(16)
+            .padding(16 * Ice.design.spacingScale)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(blue ? Ice.blue : dark ? Ice.dark : Ice.card)
+            .background(RoundedRectangle(cornerRadius: Ice.design.cardRadius, style: .continuous)
+                .fill(blue ? Ice.blue : dark ? Ice.dark : Ice.card.opacity(Ice.design.glassOpacity))
                 .shadow(color: .black.opacity(0.05), radius: 10, x: 0, y: 4))
     }
 }
@@ -85,13 +88,13 @@ struct IceRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 19, weight: .medium)).foregroundStyle(Ice.ink).frame(width: 26)
+                Image(systemName: icon).font(DesignFont.f(19, .medium)).foregroundStyle(Ice.ink).frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Ice.ink)
-                    Text(subtitle).font(.system(size: 13)).foregroundStyle(Ice.secondary).lineLimit(1)
+                    Text(Ice.design.label(title.lowercased(), fallback: title)).font(DesignFont.f(16, .semibold)).foregroundStyle(Ice.ink)
+                    Text(subtitle).font(DesignFont.f(13)).foregroundStyle(Ice.secondary).lineLimit(1)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ice.secondary.opacity(0.6))
+                Image(systemName: "chevron.right").font(DesignFont.f(13, .semibold)).foregroundStyle(Ice.secondary.opacity(0.6))
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
@@ -103,7 +106,7 @@ struct IceChip: View {
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.system(size: 14, weight: .semibold))
+            Text(Ice.design.label(title.lowercased(), fallback: title)).font(DesignFont.f(14, .semibold))
                 .foregroundStyle(selected ? .white : Ice.ink)
                 .padding(.horizontal, 16).padding(.vertical, 9)
                 .background(Capsule().fill(selected ? Ice.blue : Ice.ink.opacity(0.06)))
@@ -152,7 +155,7 @@ struct LogSheet: View {
                             guard !t.isEmpty else { return }
                             entries.insert(t, at: 0); entry = ""
                             UserDefaults.standard.set(entries, forKey: storageKey)
-                        }.font(.system(size: 15, weight: .semibold)).foregroundStyle(Ice.blue)
+                        }.font(DesignFont.f(15, .semibold)).foregroundStyle(Ice.blue)
                     }
                 }
                 if let noteBinding {
@@ -191,7 +194,7 @@ struct ChecklistSheet: View {
                             guard !t.isEmpty else { return }
                             items.append(t); entry = ""
                             UserDefaults.standard.set(items, forKey: "axisChecklist")
-                        }.foregroundStyle(Ice.blue).font(.system(size: 15, weight: .semibold))
+                        }.foregroundStyle(Ice.blue).font(DesignFont.f(15, .semibold))
                     }
                 }
                 Section("Today") {

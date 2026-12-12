@@ -40,13 +40,13 @@ enum AxisTokens {
     static let assistantFont = Font.system(size: 17, design: .rounded)
     static let codeFont = Font.system(size: 13, design: .monospaced)
     static func uiFont(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .rounded)
+        DesignFont.f(size, weight)
     }
     static func serifFont(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .rounded)
+        DesignFont.f(size, weight)
     }
     static func monoFont(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+        DesignFont.f(size, weight)
     }
 
     // Motion

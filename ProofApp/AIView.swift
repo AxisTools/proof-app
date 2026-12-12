@@ -15,7 +15,11 @@ struct AIView: View {
     @State private var input = ""
     @State private var busy = false
     @State private var status = "Not checked"
-    @State private var cache: [String: String] = [:]
+    // Answer cache: capped, expires, tied to the model. Device and time
+    // questions are never cached and never served from cache.
+    struct CacheEntry: Codable { var text: String; var model: String; var savedAt: Double }
+    @State private var cache: [String: CacheEntry] = [:]
+    @State private var pendingScene: AxisScene? = nil
     @State private var route = "Ready"
     @State private var showModels = false
     @State private var models: [String] = []
@@ -31,10 +35,10 @@ struct AIView: View {
                 HStack(spacing: 8) {
                     Circle().fill(status == "Connected" ? Ice.green : Ice.secondary).frame(width: 9, height: 9)
                     Text(status == "Connected" ? "Connected · Ollama · Local Ready" : status == "Not checked" ? "Checking Axis Brain..." : "Not Connected · Tap To Check")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(DesignFont.f(15, .semibold))
                         .foregroundStyle(status == "Connected" ? Ice.green : Ice.secondary)
                     Spacer()
-                    Text(route).font(.system(size: 13, weight: .medium)).foregroundStyle(Ice.secondary)
+                    Text(route).font(DesignFont.f(13, .medium)).foregroundStyle(Ice.secondary)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 13)
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -50,11 +54,11 @@ struct AIView: View {
                                 VStack(alignment: .leading, spacing: 10) {
                                     HStack(alignment: .top) {
                                         VStack(alignment: .leading, spacing: 3) {
-                                            Text("Ask Axis").font(.system(size: 19, weight: .bold)).foregroundStyle(Ice.ink)
-                                            Text("Voice Or Text Prompt").font(.system(size: 13)).foregroundStyle(Ice.secondary)
+                                            Text("Ask Axis").font(DesignFont.f(19, .bold)).foregroundStyle(Ice.ink)
+                                            Text("Voice Or Text Prompt").font(DesignFont.f(13)).foregroundStyle(Ice.secondary)
                                         }
                                         Spacer()
-                                        Image(systemName: "sparkles").font(.system(size: 20, weight: .semibold)).foregroundStyle(Ice.blue)
+                                        Image(systemName: "sparkles").font(DesignFont.f(20, .semibold)).foregroundStyle(Ice.blue)
                                     }
                                     HStack(spacing: 8) {
                                         IceChip(title: "Check Hub") { input = "Check hub"; send() }
@@ -66,22 +70,22 @@ struct AIView: View {
                                 Button { loadModels(); showModels = true } label: {
                                     IceCard {
                                         VStack(alignment: .leading, spacing: 3) {
-                                            Text("Model").font(.system(size: 17, weight: .bold)).foregroundStyle(Ice.ink)
+                                            Text("Model").font(DesignFont.f(17, .bold)).foregroundStyle(Ice.ink)
                                             Text(store.ollamaModel == "axis-brain" ? "Axis Brain · Local" : store.ollamaModel)
-                                                .font(.system(size: 13)).foregroundStyle(Ice.secondary).lineLimit(1)
+                                                .font(DesignFont.f(13)).foregroundStyle(Ice.secondary).lineLimit(1)
                                         }
                                     }
                                 }.buttonStyle(.plain)
                                 IceCard {
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text("Context").font(.system(size: 17, weight: .bold)).foregroundStyle(Ice.ink)
-                                        Text("Hub + Life · Synced").font(.system(size: 13)).foregroundStyle(Ice.secondary)
+                                        Text("Context").font(DesignFont.f(17, .bold)).foregroundStyle(Ice.ink)
+                                        Text("Hub + Life · Synced").font(DesignFont.f(13)).foregroundStyle(Ice.secondary)
                                     }
                                 }
                             }
                             IceCard {
                                 VStack(alignment: .leading, spacing: 12) {
-                                    Text("Quick Actions").font(.system(size: 17, weight: .bold)).foregroundStyle(Ice.ink)
+                                    Text("Quick Actions").font(DesignFont.f(17, .bold)).foregroundStyle(Ice.ink)
                                     IceRow(icon: "doc.text", title: "Summarize Logs", subtitle: "Tap To Run") {
                                         input = "Summarize my recent activity"; send()
                                     }
@@ -111,7 +115,7 @@ struct AIView: View {
                             HStack {
                                 if message.role == "user" { Spacer() }
                                 Text(message.text.isEmpty ? "Thinking..." : message.text)
-                                    .font(.system(size: 16)).foregroundStyle(message.role == "user" ? .white : Ice.ink)
+                                    .font(DesignFont.f(16)).foregroundStyle(message.role == "user" ? .white : Ice.ink)
                                     .lineSpacing(4)
                                     .padding(message.role == "user" ? 12 : 2)
                                     .background(message.role == "user" ? Ice.blue : Color.clear)
@@ -126,7 +130,7 @@ struct AIView: View {
                             HStack(spacing: 8) {
                                 Circle().fill(Ice.blue).frame(width: 7, height: 7)
                                 Text("Thinking · Route: \(route) · Axis Brain")
-                                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Ice.secondary)
+                                    .font(DesignFont.f(13, .semibold)).foregroundStyle(Ice.secondary)
                                 Spacer()
                             }
                         }
@@ -149,12 +153,12 @@ struct AIView: View {
             }
             HStack(spacing: 8) {
                 TextField("Message Axis...", text: $input, axis: .vertical)
-                    .font(.system(size: 16)).foregroundStyle(Ice.ink).lineLimit(1...4).padding(.vertical, 8)
+                    .font(DesignFont.f(16)).foregroundStyle(Ice.ink).lineLimit(1...4).padding(.vertical, 8)
                 Button {
                     if busy { streamTask?.cancel(); busy = false; route = "Stopped" } else { send() }
                 } label: {
                     Image(systemName: busy ? "stop.fill" : "arrow.up")
-                        .font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                        .font(DesignFont.f(17, .bold)).foregroundStyle(.white)
                         .frame(width: 42, height: 42).background(Ice.blue).clipShape(Circle())
                 }.buttonStyle(.plain)
                 .disabled(!busy && input.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -165,8 +169,20 @@ struct AIView: View {
             .padding(.horizontal, 16).padding(.bottom, 104)
         }
         .iceScreen()
+        .confirmationDialog("Run scene?", isPresented: Binding(
+            get: { pendingScene != nil }, set: { if !$0 { pendingScene = nil } }),
+            titleVisibility: .visible) {
+            if let scene = pendingScene {
+                Button("Run \(scene.label)") { pendingScene = nil; runSceneFromChat(scene) }
+            }
+            Button("Cancel", role: .cancel) { pendingScene = nil }
+        } message: {
+            Text("AI writes confirm first. Proof comes back from the hub before Axis says done.")
+        }
         .onAppear {
-            if cache.isEmpty, let saved = UserDefaults.standard.dictionary(forKey: "axisAnswerCache") as? [String: String] { cache = saved }
+            if cache.isEmpty, let data = UserDefaults.standard.data(forKey: "axisAnswerCacheV2"),
+               let saved = try? JSONDecoder().decode([String: CacheEntry].self, from: data) { cache = saved }
+            UserDefaults.standard.removeObject(forKey: "axisAnswerCache")
             prewarm()
             if AxisAudit.state != 7 { checkConnection() }
             if AxisAudit.state == 5 { loadModels(); showModels = true }
@@ -178,15 +194,15 @@ struct AIView: View {
         }
         .sheet(isPresented: $showModels) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Model").font(.system(size: 20, weight: .bold))
-                Text("Axis Brain Is The Fast Default.").font(.system(size: 13)).foregroundStyle(Ice.secondary)
+                Text("Model").font(DesignFont.f(20, .bold))
+                Text("Axis Brain Is The Fast Default.").font(DesignFont.f(13)).foregroundStyle(Ice.secondary)
                 if models.isEmpty {
-                    Text("No Answer From The PC Yet. Check Connection First.").font(.system(size: 14)).foregroundStyle(Ice.secondary)
+                    Text("No Answer From The PC Yet. Check Connection First.").font(DesignFont.f(14)).foregroundStyle(Ice.secondary)
                 }
                 ForEach(models, id: \.self) { name in
-                    Button { store.ollamaModel = name; showModels = false; prewarm() } label: {
+                    Button { store.ollamaModel = name; cache = [:]; saveCache(); showModels = false; prewarm() } label: {
                         HStack {
-                            Text(name == "axis-brain" ? "Axis Brain" : name).font(.system(size: 15, weight: .medium)).foregroundStyle(Ice.ink)
+                            Text(name == "axis-brain" ? "Axis Brain" : name).font(DesignFont.f(15, .medium)).foregroundStyle(Ice.ink)
                             Spacer()
                             if name == store.ollamaModel { Image(systemName: "checkmark").foregroundStyle(Ice.blue) }
                         }.padding(12).background(Ice.canvas).clipShape(RoundedRectangle(cornerRadius: 16))
@@ -244,7 +260,7 @@ struct AIView: View {
         request.timeoutInterval = 30
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: [
-            "model": store.ollamaModel, "prompt": "", "stream": false, "keep_alive": -1,
+            "model": store.ollamaModel, "prompt": "", "stream": false, "keep_alive": "10m",
         ])
         URLSession.shared.dataTask(with: request).resume()
     }
@@ -268,18 +284,76 @@ struct AIView: View {
         }.resume()
     }
 
+    func saveCache() {
+        if let data = try? JSONEncoder().encode(cache) {
+            UserDefaults.standard.set(data, forKey: "axisAnswerCacheV2")
+        }
+    }
+
+    // Live questions always go live. Never cached, never from cache.
+    func isLiveQuery(_ lower: String) -> Bool {
+        ["light", "radar", "device", "online", "time", "what day", "hub",
+         "tv", "ps4", "scene", "wake", "focus", "game", "sleep", "leave",
+         "pushup", "brightness", "who is awake"].contains { lower.contains($0) }
+    }
+
+    func cachedAnswer(_ lower: String) -> String? {
+        guard !isLiveQuery(lower), let entry = cache[lower] else { return nil }
+        let age = Date().timeIntervalSince1970 - entry.savedAt
+        guard entry.model == store.ollamaModel, age < 7 * 24 * 3600 else {
+            cache[lower] = nil; saveCache(); return nil
+        }
+        return entry.text
+    }
+
+    func storeCache(_ lower: String, _ text: String) {
+        guard !isLiveQuery(lower), !text.isEmpty else { return }
+        cache[lower] = CacheEntry(text: text, model: store.ollamaModel,
+                                  savedAt: Date().timeIntervalSince1970)
+        if cache.count > 200 {
+            for key in cache.sorted(by: { $0.value.savedAt < $1.value.savedAt })
+                .prefix(cache.count - 200).map({ $0.key }) { cache[key] = nil }
+        }
+        saveCache()
+    }
+
+    // Compaction: past 12 turns, keep the last 8 whole and fold the rest
+    // into a short summary. Pinned system line always rides first.
+    func compactedHistory() -> [[String: String]] {
+        let turns = messages.filter { !$0.text.isEmpty }
+        guard turns.count > 12 else {
+            return turns.map { ["role": $0.role, "content": $0.text] }
+        }
+        let older = turns.dropLast(8)
+        let summary = older.map { String($0.text.prefix(90)) }
+            .joined(separator: " | ").prefix(1200)
+        return [["role": "system", "content": "Earlier talk summary: \(summary)"]]
+            + turns.suffix(8).map { ["role": $0.role, "content": $0.text] }
+    }
+
+    // Confirm first, then hub, then proof in chat. Never "sent" early.
+    func runSceneFromChat(_ scene: AxisScene) {
+        let replyID = UUID()
+        messages.append(ChatMessage(id: replyID, role: "assistant",
+                                    text: "Running \(scene.label). Waiting for hub proof..."))
+        route = "Hub"
+        store.runScene(scene) { message, _ in
+            if let index = messages.firstIndex(where: { $0.id == replyID }) {
+                messages[index].text = message
+            }
+        }
+    }
+
+
     func send() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         input = ""
         messages.append(ChatMessage(role: "user", text: text))
-        // Instant on the phone: simple answers never wait on the PC.
+        // Route order: local deterministic first, then cache, then the
+        // small local model. Live device and time questions never hit
+        // the cache, so a stale answer can never pose as live state.
         let lower = text.lowercased()
-        if let hit = cache[lower] {
-            route = "Cache"
-            messages.append(ChatMessage(role: "assistant", text: hit))
-            return
-        }
         if let math = mathAnswer(text) {
             route = "Phone"
             messages.append(ChatMessage(role: "assistant", text: math))
@@ -291,6 +365,7 @@ struct AIView: View {
             return
         }
         if lower.contains("time") || lower.contains("what day") {
+            route = "Phone"
             let f = DateFormatter(); f.dateStyle = .full; f.timeStyle = .short
             messages.append(ChatMessage(role: "assistant", text: f.string(from: Date())))
             return
@@ -301,30 +376,44 @@ struct AIView: View {
             messages.append(ChatMessage(role: "assistant", text: online.isEmpty ? "No devices online in the last check. Tap Check all on Home." : "Online: \(online.joined(separator: ", "))."))
             return
         }
-        if lower.contains("light") {
-            let scene = lower.contains("calm") ? "calm"
-                : lower.contains("focus") ? "focus"
-                : lower.contains("ambient") ? "ambient"
-                : lower.contains("off") ? "off" : ""
-            if scene.isEmpty {
-                store.hubAction("lights_status", label: "Lights")
-                messages.append(ChatMessage(role: "assistant", text: "Checking the lights through your mini PC. The result shows in Devices, Lights."))
+        if let scene = AxisScene.named(lower),
+           lower.contains("light") || lower.contains("scene") || lower.contains("mode")
+           || ["wake", "sleep", "leave", "focus", "game"].contains(where: { lower.contains($0) }) {
+            if store.confirmAIWrites {
+                pendingScene = scene
+                messages.append(ChatMessage(role: "assistant",
+                    text: "Run \(scene.label) scene? Lights and ambient change, proof comes back from the hub. Confirm below."))
             } else {
-                store.hubAction("lights_scene", label: scene.capitalized,
-                                params: ["scene": scene])
-                messages.append(ChatMessage(role: "assistant", text: "Sent to your lights: \(scene.capitalized)."))
+                runSceneFromChat(scene)
             }
+            return
+        }
+        if lower.contains("light") {
             route = "Hub"
+            let replyID = UUID()
+            messages.append(ChatMessage(id: replyID, role: "assistant", text: "Checking the lights through your mini PC..."))
+            store.hubAction("lights_status", label: "Lights") { message, _ in
+                if let index = messages.firstIndex(where: { $0.id == replyID }) { messages[index].text = message }
+            }
             return
         }
         if lower.contains("radar") || lower.contains("who is awake") {
-            store.hubAction("radar_status", label: "Radar")
-            messages.append(ChatMessage(role: "assistant", text: "Checking radar through your mini PC. The result shows in Devices, Radar."))
             route = "Hub"
+            let replyID = UUID()
+            messages.append(ChatMessage(id: replyID, role: "assistant", text: "Checking radar through your mini PC..."))
+            store.hubAction("radar_status", label: "Radar") { message, _ in
+                if let index = messages.firstIndex(where: { $0.id == replyID }) { messages[index].text = message }
+            }
             return
         }
         if lower.contains("next move") {
+            route = "Phone"
             messages.append(ChatMessage(role: "assistant", text: "Next move: \(store.nextMove)"))
+            return
+        }
+        if let hit = cachedAnswer(lower) {
+            route = "Cache"
+            messages.append(ChatMessage(role: "assistant", text: hit))
             return
         }
         busy = true
@@ -336,19 +425,21 @@ struct AIView: View {
             return
         }
         let system = "You are Kaydens Axis AI, architect type responses. Lead with the answer. Plan first in plain words: structure, files, edge cases. Then clean steps, then proof. Short, scannable, no filler. Ask before anything that spends money, deletes, sends, or cannot be undone."
+        // Council settings. num_ctx and threads stay in the axis-brain
+        // recipe on the PC; forcing them per request would reload it.
+        let shortAsk = text.count < 80
         let payload: [String: Any] = [
             "model": store.ollamaModel,
             "stream": true,
-            "keep_alive": -1,
-            "options": ["num_predict": text.count < 80 ? 160 : 512],
-            "messages": [
-                ["role": "system", "content": system],
-                ["role": "user", "content": text],
-            ],
+            "keep_alive": "10m",
+            "options": ["num_predict": shortAsk ? 64 : 180,
+                        "temperature": shortAsk ? 0.2 : 0.4,
+                        "top_p": 0.9, "repeat_penalty": 1.1],
+            "messages": [["role": "system", "content": system]] + compactedHistory(),
         ]
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = 90
+        request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
         streamTask = Task {
@@ -372,10 +463,7 @@ struct AIView: View {
                 let finalText = full
                 await MainActor.run {
                     busy = false
-                    if !finalText.isEmpty {
-                        cache[lower] = finalText
-                        UserDefaults.standard.set(cache, forKey: "axisAnswerCache")
-                    }
+                    storeCache(lower, finalText)
                 }
             } catch {
                 await MainActor.run {

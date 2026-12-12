@@ -16,6 +16,7 @@ import os
 import platform
 import socket
 import subprocess
+import threading
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +27,66 @@ START = time.time()
 LED = "http://127.0.0.1:8793"
 AMBIENT = "http://127.0.0.1:8794"
 RADAR = "http://127.0.0.1:8767"
+
+# Ascend v10 smart-life: ONE scene source. Hub is the authority; the app
+# mirrors these five names only and asks the hub for the definitions.
+# TV and PS4 are status only. Thermostat and Echo are parked, no control.
+# Cruze is manual only, not driveable, no OBD.
+NIGHT_CAP = 55
+NIGHT_START, NIGHT_END = 22, 6  # local hour, cap applies 22:00 to 05:59
+SCENES = {
+    "wake":  {"label": "Wake",  "power": True,  "color": (255, 190, 110), "brightness": 70, "ambient": False,
+              "blurb": "Warm light at 70 to start the day."},
+    "focus": {"label": "Focus", "power": True,  "color": (180, 210, 255), "brightness": 80, "ambient": False,
+              "blurb": "Clean light at 80 for work."},
+    "game":  {"label": "Game",  "power": True,  "color": None, "brightness": None, "ambient": True,
+              "blurb": "Ambient sync follows the TV. TV and PS4 checked, status only."},
+    "sleep": {"label": "Sleep", "power": True,  "color": (255, 140, 60), "brightness": 15, "ambient": False,
+              "blurb": "Soft dim at 15, ambient off."},
+    "leave": {"label": "Leave", "power": False, "color": None, "brightness": None, "ambient": False,
+              "blurb": "Lights off, ambient off, radar checked."},
+    # Legacy names kept as aliases into the same table, never separate defs.
+    "ambient": {"label": "Game", "power": True, "color": None, "brightness": None, "ambient": True,
+                "blurb": "Ambient sync follows the TV."},
+    "calm":  {"label": "Wake", "power": True, "color": (255, 180, 90), "brightness": 35, "ambient": False,
+              "blurb": "Warm light at 35."},
+    "night": {"label": "Sleep", "power": True, "color": (255, 140, 60), "brightness": 15, "ambient": False,
+              "blurb": "Soft dim at 15."},
+    "off":   {"label": "Leave", "power": False, "color": None, "brightness": None, "ambient": False,
+              "blurb": "Lights off."},
+}
+PARKED = ["Thermostat parked, no control.", "Echo parked, no control."]
+MANUAL = ["Cruze manual only, not driveable, no OBD."]
+# Council brain settings. Recipe stays in the axis-brain model file
+# (num_ctx 2048, threads 4). Per-request options never force ctx or
+# threads, that would reload the model. Revert: edit these numbers.
+BRAIN = {"model": "axis-brain", "base": "qwen2.5:1.5b", "num_ctx_recipe": 2048,
+         "num_predict_long": 180, "num_predict_short": 64,
+         "temperature_long": 0.4, "temperature_short": 0.2, "top_p": 0.9,
+         "repeat_penalty": 1.1, "keep_alive": "10m", "concurrency": 1,
+         "queue": 3, "tool_timeout_s": 3, "first_token_s": 5, "total_s": 20,
+         "cache_ttl_s": {"lights": 15, "radar": 15, "health": 30, "device": 300},
+         "cache_max": 200, "compaction_turns": 12, "compaction_tokens": 1400,
+         "keep_turns": 8, "summary_tokens": 300,
+         "night_cap": NIGHT_CAP, "confirm_ai_writes": True,
+         "idempotency_ttl_s": 600}
+_write_lock = threading.Lock()
+_idem = {}  # key -> (unix_ts, result dict), 10 minute window, cap 200
+
+
+def is_night(now=None):
+    hour = time.localtime(now).tm_hour
+    return hour >= NIGHT_START or hour < NIGHT_END
+
+
+def capped_brightness(value, params):
+    """Night cap enforced in the hub, so no caller can bypass it.
+    Only an explicit override flag from a confirmed user action lifts it."""
+    if value is None:
+        return None, False
+    if is_night() and value > NIGHT_CAP and not params.get("override_night_cap"):
+        return NIGHT_CAP, True
+    return value, False
 
 
 def hub_code():
@@ -52,12 +113,12 @@ def run(cmd, timeout=10):
         return str(e)
 
 
-def get_json(url, timeout=6):
+def get_json(url, timeout=3):
     with urllib.request.urlopen(url, timeout=timeout) as r:
         return json.loads(r.read().decode())
 
 
-def post_json(url, payload, timeout=6):
+def post_json(url, payload, timeout=3):
     req = urllib.request.Request(
         url, data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"}, method="POST")
@@ -72,70 +133,162 @@ def clamp(v, lo, hi, default):
         return default
 
 
-def lights_status():
+def lights_snapshot():
+    """Read the real strip state. Unknown fields stay None, never guessed."""
+    snap = {"connected": None, "power": None, "brightness": None,
+            "color": None, "ambient_on": None}
     try:
         strip = get_json(LED + "/status")
     except Exception:
-        return {"message": "Lights did not answer. The LED program on the mini PC is not running.",
-                "lights_connected": False}
-    ambient_on = None
+        return snap
+    snap["connected"] = bool(strip.get("connected")) if "connected" in strip else None
+    for key in ("power", "on", "is_on"):
+        if key in strip:
+            snap["power"] = bool(strip[key]); break
+    if isinstance(strip.get("brightness"), (int, float)):
+        snap["brightness"] = int(strip["brightness"])
+    rgb = strip.get("color") or strip.get("rgb")
+    if isinstance(rgb, (list, tuple)) and len(rgb) == 3:
+        snap["color"] = [int(c) for c in rgb]
+    elif all(k in strip for k in ("r", "g", "b")):
+        snap["color"] = [int(strip["r"]), int(strip["g"]), int(strip["b"])]
     try:
-        ambient_on = bool(get_json(AMBIENT + "/api/state")["settings"]["enabled"])
+        snap["ambient_on"] = bool(get_json(AMBIENT + "/api/state")["settings"]["enabled"])
     except Exception:
         pass
-    connected = bool(strip.get("connected"))
-    if connected:
+    return snap
+
+
+def proof_line(before, after, expected):
+    """See, act, prove. Verified only from readback, never from the write."""
+    checks = []
+    if after["connected"] is not None:
+        checks.append(("strip connected" if after["connected"] else "strip NOT connected",
+                       after["connected"]))
+    if expected.get("ambient") is not None and after["ambient_on"] is not None:
+        ok = after["ambient_on"] == expected["ambient"]
+        checks.append((f"ambient {'on' if after['ambient_on'] else 'off'}", ok))
+    if expected.get("brightness") is not None and after["brightness"] is not None:
+        ok = abs(after["brightness"] - expected["brightness"]) <= 2
+        checks.append((f"brightness {after['brightness']}", ok))
+    if expected.get("power") is not None and after["power"] is not None:
+        ok = after["power"] == expected["power"]
+        checks.append((f"power {'on' if after['power'] else 'off'}", ok))
+    if not checks:
+        return False, "Proof: readback gave no state, so this is NOT confirmed."
+    verified = all(ok for _, ok in checks)
+    detail = ", ".join(text for text, _ in checks)
+    return verified, ("Proof: " + detail + "." if verified
+                      else "Proof check failed: " + detail + ".")
+
+
+def lights_write(expected, do_write, params):
+    """Before snapshot, write, after snapshot. Returns proof dict or None
+    when the LED program did not answer the write at all."""
+    before = lights_snapshot()
+    try:
+        do_write()
+    except Exception:
+        return None
+    after = lights_snapshot()
+    verified, line = proof_line(before, after, expected)
+    return {"before": before, "after": after, "verified": verified,
+            "proof": line}
+
+
+def lights_status():
+    snap = lights_snapshot()
+    if snap["connected"] is None:
+        return {"message": "Lights did not answer. The LED program on the mini PC is not running.",
+                "lights_connected": False, "snapshot": snap}
+    if snap["connected"]:
         msg = "Lights connected to the strip."
-        if ambient_on is True:
+        if snap["ambient_on"] is True:
             msg += " Ambient sync is on."
-        elif ambient_on is False:
+        elif snap["ambient_on"] is False:
             msg += " Ambient sync is off."
+        if snap["brightness"] is not None:
+            msg += f" Brightness {snap['brightness']}."
     else:
         msg = "LED program is up, but the strip is not connected right now."
-    return {"message": msg, "lights_connected": connected, "ambient_on": ambient_on}
+    return {"message": msg, "lights_connected": snap["connected"],
+            "ambient_on": snap["ambient_on"], "brightness": snap["brightness"],
+            "snapshot": snap}
 
 
-def lights_scene(scene):
-    scenes = {
-        "ambient": ("Ambient on. The strip follows the TV picture.", None, None, True),
-        "calm": ("Calm scene set. Warm light at 35.", (255, 180, 90), 35, False),
-        "focus": ("Focus scene set. Clean light at 80.", (180, 210, 255), 80, False),
-        "off": ("Lights off.", None, None, False),
-    }
-    if scene not in scenes:
-        return {"message": "Unknown scene."}
-    msg, color, brightness, ambient = scenes[scene]
-    try:
-        post_json(AMBIENT + "/api/settings", {"enabled": ambient})
-    except Exception:
-        pass
-    try:
-        if scene == "off":
-            get_json(LED + "/power?on=0")
-        else:
-            get_json(LED + "/power?on=1")
-            if color:
-                get_json(f"{LED}/color?r={color[0]}&g={color[1]}&b={color[2]}")
-            if brightness is not None:
-                get_json(f"{LED}/brightness?v={brightness}")
-    except Exception:
-        return {"message": "Lights did not answer. The LED program on the mini PC is not running.",
-                "lights_connected": False}
-    return {"message": msg, "lights_connected": True, "ambient_on": ambient,
-            "brightness": brightness}
+def scene_status_extras(scene_key):
+    """Status only extras. Nothing here controls TV, PS4, thermostat,
+    Echo, or the Cruze."""
+    extras = []
+    if scene_key in ("game", "ambient"):
+        extras.append("TV " + ("answering, status only." if tcp("10.0.0.10", 7345)
+                                else "not answering, status only."))
+        alive = any(tcp("10.0.0.160", port) for port in (2121, 9020, 9090))
+        extras.append("PS4 " + ("answering, status only." if alive
+                                 else "not answering, status only."))
+    if scene_key in ("leave", "off"):
+        extras.append(radar_status()["message"])
+    return extras
+
+
+def lights_scene(scene, params=None):
+    params = params or {}
+    if scene not in SCENES:
+        return {"message": "Unknown scene. Scenes are Wake, Focus, Game, Sleep, Leave."}
+    spec = SCENES[scene]
+    brightness, was_capped = capped_brightness(spec["brightness"], params)
+    expected = {"ambient": spec["ambient"], "brightness": brightness,
+                "power": spec["power"]}
+
+    def do_write():
+        post_json(AMBIENT + "/api/settings", {"enabled": spec["ambient"]})
+        get_json(f"{LED}/power?on={1 if spec['power'] else 0}")
+        if spec["power"] and spec["color"]:
+            r, g, b = spec["color"]
+            get_json(f"{LED}/color?r={r}&g={g}&b={b}")
+        if spec["power"] and brightness is not None:
+            get_json(f"{LED}/brightness?v={brightness}")
+
+    with _write_lock:
+        result = lights_write(expected, do_write, params)
+    if result is None:
+        return {"message": "Lights did not answer. The LED program on the mini PC is not running. "
+                           + spec["label"] + " is NOT confirmed.",
+                "lights_connected": False, "scene": scene, "verified": False}
+    msg = f"{spec['label']} scene. {spec['blurb']}"
+    if was_capped:
+        msg += f" Night cap held brightness at {NIGHT_CAP}."
+    extras = scene_status_extras(scene)
+    if extras:
+        msg += " " + " ".join(extras)
+    msg += " " + result["proof"]
+    return {"message": msg, "lights_connected": bool(result["after"]["connected"]),
+            "ambient_on": result["after"]["ambient_on"], "brightness": brightness,
+            "scene": scene, "verified": result["verified"], "proof": result,
+            "parked": PARKED, "manual": MANUAL}
 
 
 def radar_status():
     try:
         state = get_json(RADAR + "/api/state", timeout=8)
     except Exception:
-        return {"message": "Radar did not answer. The Ward Radar program on the mini PC is not running."}
-    devices = state.get("devices", [])
-    awake = [d.get("label", "?") for d in devices if d.get("awake")]
-    unknown = state.get("unknown_count", 0)
-    guard = str(state.get("guard_time", ""))[11:16]
-    msg = f"Radar checked {guard}. Awake: {', '.join(awake) if awake else 'nothing yet'}."
-    msg += f" Unknown devices: {unknown}."
+        return {"message": "Radar did not answer. The Ward Radar program on the mini PC is not running. "
+                           "Awake devices unknown.",
+                "radar_awake": None, "radar_unknown": None, "radar_time": None}
+    devices = state.get("devices")
+    if isinstance(devices, list):
+        awake = [d.get("label", "?") for d in devices if isinstance(d, dict) and d.get("awake")]
+        awake_text = ", ".join(awake) if awake else "nothing yet"
+    else:
+        awake, awake_text = None, "unknown, radar did not report devices"
+    unknown = state.get("unknown_count")
+    if not isinstance(unknown, int):
+        unknown = None
+    guard_raw = str(state.get("guard_time", ""))
+    guard = guard_raw[11:16] if len(guard_raw) >= 16 else None
+    msg = f"Radar checked {guard if guard else 'at an unknown time'}. Awake: {awake_text}."
+    msg += (f" Unknown devices: {unknown}." if unknown is not None
+            else " Unknown devices: unknown, radar did not report a count.")
     return {"message": msg, "radar_awake": awake, "radar_unknown": unknown,
             "radar_time": guard}
 
@@ -150,7 +303,69 @@ def screenshot_payload(image, label):
             "image_jpeg_base64": base64.b64encode(buf.getvalue()).decode()}
 
 
-def action(name, params):
+# Axis Design Control: Elena edits design.json here, phone pulls it and
+# restyles live. Kayden-only, hub code required, values clamped.
+DESIGN_FILE = os.path.join(BASE, "design.json")
+DESIGN_DEFAULT = {
+    "version": 1, "fontDesign": "rounded", "fontScale": 1.0, "lineSpacing": 2,
+    "accentHex": "#007AFF", "backgroundHex": "#F5F7FA", "surfaceHex": "#FFFFFF",
+    "textHex": "#11161D", "secondaryHex": "#6E7887", "darkHex": "#16181E",
+    "glassOpacity": 0.72, "cardRadius": 20, "spacingScale": 1.0,
+    "dockLabels": True, "dockFloating": True, "filledIcons": False,
+    "motion": "spring",
+    "screenOrder": ["home", "devices", "ai", "life", "settings"],
+    "labels": {}, "updatedBy": "default",
+}
+
+def clean_design(raw):
+    d = dict(DESIGN_DEFAULT)
+    if isinstance(raw, dict):
+        for k in d:
+            if k in raw:
+                d[k] = raw[k]
+    def num(k, lo, hi):
+        try: d[k] = min(max(float(d[k]), lo), hi)
+        except Exception: d[k] = DESIGN_DEFAULT[k]
+    num("fontScale", 0.85, 1.25); num("lineSpacing", 0, 8)
+    num("glassOpacity", 0.3, 1); num("cardRadius", 8, 32); num("spacingScale", 0.8, 1.3)
+    if d["fontDesign"] not in ("rounded", "default", "serif", "mono"): d["fontDesign"] = "rounded"
+    if d["motion"] not in ("spring", "gentle", "none"): d["motion"] = "spring"
+    for k in ("accentHex", "backgroundHex", "surfaceHex", "textHex", "secondaryHex", "darkHex"):
+        v = str(d[k])
+        d[k] = v if len(v) == 7 and v[0] == "#" and all(c in "0123456789abcdefABCDEF" for c in v[1:]) else DESIGN_DEFAULT[k]
+    order = [x for x in d["screenOrder"] if x in DESIGN_DEFAULT["screenOrder"]] if isinstance(d["screenOrder"], list) else []
+    d["screenOrder"] = order + [x for x in DESIGN_DEFAULT["screenOrder"] if x not in order]
+    d["labels"] = {str(k)[:40]: str(v)[:40] for k, v in d["labels"].items()} if isinstance(d["labels"], dict) else {}
+    for k in ("dockLabels", "dockFloating", "filledIcons"):
+        d[k] = bool(d[k])
+    try: d["version"] = max(1, int(d["version"]))
+    except Exception: d["version"] = 1
+    d["updatedBy"] = str(d["updatedBy"])[:40]
+    return d
+
+def read_design():
+    try:
+        with open(DESIGN_FILE) as f:
+            return clean_design(json.load(f))
+    except Exception:
+        return dict(DESIGN_DEFAULT)
+
+def write_design(raw, by="Elena"):
+    d = clean_design(raw)
+    current = read_design()
+    d["version"] = max(d["version"], current["version"] + 1)
+    d["updatedBy"] = by
+    if os.path.exists(DESIGN_FILE):
+        with open(DESIGN_FILE, "rb") as a, open(DESIGN_FILE + ".prev", "wb") as b:
+            b.write(a.read())
+    tmp = DESIGN_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(d, f, indent=2)
+    os.replace(tmp, DESIGN_FILE)
+    return d
+
+
+def _action_once(name, params):
     if name == "pc_status":
         up = int(time.time() - START)
         extra = ""
@@ -191,47 +406,108 @@ def action(name, params):
         alive = any(tcp("10.0.0.160", p) for p in (2121, 9020, 9090))
         return {"message": "PS4 answering. GoldHEN or nexHEN services are up." if alive else
                 "PS4 not answering on its services. It may be off, asleep, or GoldHEN is not loaded."}
+    if name == "scenes":
+        return {"message": "Scenes: Wake, Focus, Game, Sleep, Leave. One tap runs the whole job.",
+                "scenes": {k: {"label": v["label"], "blurb": v["blurb"],
+                               "brightness": v["brightness"], "ambient": v["ambient"]}
+                           for k, v in SCENES.items() if k in
+                           ("wake", "focus", "game", "sleep", "leave")},
+                "parked": PARKED, "manual": MANUAL}
+    if name == "design_get":
+        d = read_design()
+        return {"message": f"Design version {d['version']} by {d['updatedBy']}.", "design": d}
+    if name == "design_set":
+        d = write_design(params.get("design"), by=str(params.get("by", "Elena"))[:40])
+        return {"message": f"Design saved on hub. Version {d['version']}. Phone applies it live.",
+                "design": d, "verified": True}
+    if name == "hub_settings":
+        return {"message": "Hub settings. Night cap 55, AI writes confirm first.",
+                "brain": BRAIN, "night_cap": NIGHT_CAP, "is_night": is_night(),
+                "parked": PARKED, "manual": MANUAL}
     if name == "lights_status":
         return lights_status()
     if name == "lights_power":
         on = bool(params.get("on", True))
-        try:
+        expected = {"power": on, "ambient": False if not on else None}
+        def do_power():
             if not on:
                 post_json(AMBIENT + "/api/settings", {"enabled": False})
             get_json(f"{LED}/power?on={1 if on else 0}")
-            return {"message": "Lights on." if on else "Lights off.",
-                    "lights_connected": True, "ambient_on": False if not on else None}
-        except Exception:
-            return {"message": "Lights did not answer. The LED program on the mini PC is not running.",
-                    "lights_connected": False}
+        with _write_lock:
+            result = lights_write(expected, do_power, params)
+        if result is None:
+            return {"message": "Lights did not answer. Power change is NOT confirmed.",
+                    "lights_connected": False, "verified": False}
+        return {"message": ("Lights on. " if on else "Lights off. ") + result["proof"],
+                "lights_connected": bool(result["after"]["connected"]),
+                "ambient_on": result["after"]["ambient_on"],
+                "verified": result["verified"], "proof": result}
     if name == "lights_brightness":
-        v = clamp(params.get("value"), 0, 100, 55)
-        try:
+        raw = clamp(params.get("value"), 0, 100, 55)
+        v, was_capped = capped_brightness(raw, params)
+        expected = {"power": True, "brightness": v}
+        def do_brightness():
             get_json(LED + "/power?on=1")
             get_json(f"{LED}/brightness?v={v}")
-            return {"message": f"Brightness set to {v}.", "lights_connected": True, "brightness": v}
-        except Exception:
-            return {"message": "Lights did not answer. The LED program on the mini PC is not running.",
-                    "lights_connected": False}
+        with _write_lock:
+            result = lights_write(expected, do_brightness, params)
+        if result is None:
+            return {"message": "Lights did not answer. Brightness is NOT confirmed.",
+                    "lights_connected": False, "verified": False}
+        msg = f"Brightness set to {v}."
+        if was_capped:
+            msg += f" Night cap held it at {NIGHT_CAP}, you asked {raw}."
+        return {"message": msg + " " + result["proof"],
+                "lights_connected": bool(result["after"]["connected"]),
+                "brightness": v, "verified": result["verified"], "proof": result}
     if name == "lights_color":
         r = clamp(params.get("r"), 0, 255, 255)
         g = clamp(params.get("g"), 0, 255, 255)
         b = clamp(params.get("b"), 0, 255, 255)
         label = str(params.get("label", "Color"))[:24]
-        try:
+        expected = {"power": True, "ambient": False}
+        def do_color():
             post_json(AMBIENT + "/api/settings", {"enabled": False})
             get_json(LED + "/power?on=1")
             get_json(f"{LED}/color?r={r}&g={g}&b={b}")
-            return {"message": f"{label} set on the strip.", "lights_connected": True,
-                    "ambient_on": False}
-        except Exception:
-            return {"message": "Lights did not answer. The LED program on the mini PC is not running.",
-                    "lights_connected": False}
+        with _write_lock:
+            result = lights_write(expected, do_color, params)
+        if result is None:
+            return {"message": "Lights did not answer. Color is NOT confirmed.",
+                    "lights_connected": False, "verified": False}
+        return {"message": f"{label} set on the strip. " + result["proof"],
+                "lights_connected": bool(result["after"]["connected"]),
+                "ambient_on": result["after"]["ambient_on"],
+                "verified": result["verified"], "proof": result}
     if name == "lights_scene":
-        return lights_scene(str(params.get("scene", "")).lower())
+        return lights_scene(str(params.get("scene", "")).lower(), params)
     if name == "radar_status":
         return radar_status()
     return {"message": "Unknown action."}
+
+WRITE_ACTIONS = {"lights_power", "lights_brightness", "lights_color", "lights_scene"}
+
+
+def action(name, params):
+    """Idempotency: a repeated write with the same key inside 10 minutes
+    returns the first result and does not write again. Double taps and
+    retries cannot double-fire a scene."""
+    key = str(params.get("idempotency_key", ""))[:80]
+    if name in WRITE_ACTIONS and key:
+        now = time.time()
+        for old in [k for k, (ts, _) in _idem.items() if now - ts > BRAIN["idempotency_ttl_s"]]:
+            del _idem[old]
+        if key in _idem:
+            result = dict(_idem[key][1])
+            result["deduped"] = True
+            result["message"] = result.get("message", "") + " Same tap already done, not sent twice."
+            return result
+        result = _action_once(name, params)
+        if len(_idem) >= BRAIN["cache_max"]:
+            _idem.pop(next(iter(_idem)))
+        _idem[key] = (now, result)
+        return result
+    return _action_once(name, params)
 
 
 class Handler(BaseHTTPRequestHandler):
