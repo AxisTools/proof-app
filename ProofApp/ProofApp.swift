@@ -5,7 +5,6 @@ struct ProofApp: App {
     @State private var themes = ThemeStore()
     @State private var store = PanelStore()
     @State private var showPreview = AxisAudit.state == 11 || !UserDefaults.standard.bool(forKey: "rightNowPreviewSeen")
-    @State private var design = DesignStore.shared
 
     var body: some Scene {
         WindowGroup {
@@ -24,8 +23,7 @@ struct ProofApp: App {
             }
                 .environment(themes)
                 .environment(store)
-                .environment(design)
-                .preferredColorScheme(design.config.isDark ? .dark : .light)
+                .preferredColorScheme(.light)
         }
     }
 }
@@ -45,45 +43,40 @@ enum AxisAudit {
 struct RootView: View {
     @Environment(ThemeStore.self) var themes
     @Environment(PanelStore.self) var store
-    @Environment(DesignStore.self) var design
     @State private var tab = 0
     @State private var devicesAnchor = ""
 
-    // Screen order, labels, and icons come from Design Control.
-    var tabs: [(String, String, String)] {
-        design.config.screenOrder.map { key in
-            (key, design.config.label(key, fallback: AxisDesign.screenNames[key] ?? key),
-             AxisDesign.screenIcons[key] ?? "circle")
-        }
-    }
-    var currentKey: String { tabs[min(max(tab, 0), tabs.count - 1)].0 }
+    let tabs: [(String, String)] = [
+        ("Home", "house"),
+        ("Devices", "macbook.and.iphone"),
+        ("AI", "sparkles"),
+        ("Life", "heart"),
+        ("Settings", "gearshape"),
+    ]
 
     var body: some View {
         ZStack(alignment: .bottom) {
             Group {
-                switch currentKey {
-                case "devices": DevicesView(anchor: $devicesAnchor)
-                case "ai": AIView()
-                case "life": LifeView()
-                case "settings": SettingsView()
-                default: HomeView(tab: $tab, devicesAnchor: $devicesAnchor)
+                switch tab {
+                case 0: HomeView(tab: $tab, devicesAnchor: $devicesAnchor)
+                case 1: DevicesView(anchor: $devicesAnchor)
+                case 2: AIView()
+                case 3: LifeView()
+                default: SettingsView()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .lineSpacing(design.config.lineSpacing)
-            .animation(design.config.animation, value: tab)
+            .animation(AxisTokens.spring, value: tab)
 
 
             dock
-                .padding(.horizontal, design.config.dockFloating ? 16 : 0)
-                .padding(.bottom, design.config.dockFloating ? 8 : 0)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
         }
         .task {
-            design.pullFromHub(pcAddress: store.pcAddress, hubCode: store.hubCode)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(20))
                 store.checkAll()
-                design.pullFromHub(pcAddress: store.pcAddress, hubCode: store.hubCode)
             }
         }
         .onChange(of: tab) { _, _ in store.checkAll() }
@@ -110,12 +103,9 @@ struct RootView: View {
                     withAnimation(AxisTokens.spring) { tab = index }
                 } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: design.config.filledIcons || tab == index
-                              ? item.2 + (item.2.contains(".") ? "" : ".fill") : item.2)
-                            .font(DesignFont.f(19, tab == index ? .semibold : .regular))
-                        if design.config.dockLabels {
-                            Text(item.1).font(DesignFont.f(11, tab == index ? .semibold : .medium))
-                        }
+                        Image(systemName: tab == index && index == 0 ? "house.fill" : tab == index && index == 3 ? "heart.fill" : item.1)
+                            .font(.system(size: 19, weight: tab == index ? .semibold : .regular))
+                        Text(item.0).font(.system(size: 11, weight: tab == index ? .semibold : .medium))
                     }
                     .foregroundStyle(tab == index ? Ice.blue : Ice.secondary)
                     .frame(maxWidth: .infinity).padding(.vertical, 8)
@@ -124,15 +114,13 @@ struct RootView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(item.1)
+                .accessibilityLabel(item.0)
                 .accessibilityAddTraits(tab == index ? .isSelected : [])
             }
         }
         .padding(6)
-        .background(Ice.card.opacity(design.config.glassOpacity),
-                    in: RoundedRectangle(cornerRadius: design.config.dockFloating ? 26 : 0, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: design.config.dockFloating ? 26 : 0, style: .continuous)
-            .stroke(Ice.ink.opacity(0.06), lineWidth: 1))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Ice.ink.opacity(0.06), lineWidth: 1))
         .shadow(color: .black.opacity(0.08), radius: 14, y: 4)
     }
 }
