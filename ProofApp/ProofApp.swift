@@ -32,8 +32,6 @@ struct RootView: View {
     @Environment(PanelStore.self) var store
     @State private var tab = 0
     @State private var devicesAnchor = ""
-    @State private var showRightNowPreview = false
-    @AppStorage("rightNowPreviewSeen") private var rightNowPreviewSeen = false
 
     let tabs: [(String, String)] = [
         ("Home", "house"),
@@ -69,29 +67,17 @@ struct RootView: View {
             }
         }
         .onChange(of: tab) { _, _ in store.checkAll() }
-        .fullScreenCover(isPresented: $showRightNowPreview) {
-            RightNowPreview()
-        }
+        .modifier(RightNowPreviewPresenter())
         .onAppear {
             themes.applyAutoIfNeeded()
             store.checkAll()
             // Simulator screenshots launch with -axisTab N to open a tab directly.
             tab = AxisAudit.tab
-            // Preview first: full phone screen at open, once; axis://preview reopens it.
-            if AxisAudit.state == 11 || !rightNowPreviewSeen {
-                rightNowPreviewSeen = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    showRightNowPreview = true
-                }
-            }
         }
         .onOpenURL { url in
             // axis://tab/2 opens a tab directly. Lets the simulator screenshot every screen.
             if url.host == "tab", let n = Int(url.lastPathComponent), (0...4).contains(n) {
                 tab = n
-            }
-            if url.host == "preview" {
-                showRightNowPreview = true
             }
         }
     }
