@@ -244,3 +244,21 @@ struct RightNowPreview: View {
     }
 }
 
+
+struct RightNowPreviewPresenter: ViewModifier {
+    @State private var show = false
+    @AppStorage("rightNowPreviewSeen") private var seen = false
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(isPresented: $show) { RightNowPreview() }
+            .onAppear {
+                if AxisAudit.state == 11 || !seen {
+                    seen = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { show = true }
+                }
+            }
+            .onOpenURL { url in
+                if url.host == "preview" { show = true }
+            }
+    }
+}
