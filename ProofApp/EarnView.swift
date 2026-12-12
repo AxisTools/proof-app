@@ -19,6 +19,7 @@ enum EarnFont {
 
 struct EarnView: View {
     @Environment(DesignStore.self) var design
+    @Environment(\.dismiss) var dismiss
     @Environment(\.colorScheme) var scheme
 
     @AppStorage("earnApproved") private var approved = false
@@ -32,8 +33,8 @@ struct EarnView: View {
     @State private var status = ""
 
     private var dark: Bool { scheme == .dark || design.config.isDark }
-    private var gap: CGFloat { airy ? 20 : 14 }
-    private var pad: CGFloat { airy ? 22 : 18 }
+    private var gap: CGFloat { airy ? 14 : 10 }
+    private var pad: CGFloat { airy ? 16 : 14 }
     private let red = AxisTokens.deepRed
 
     var body: some View {
@@ -73,18 +74,18 @@ struct EarnView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("AXIS EARN").font(EarnFont.extraBold(12)).tracking(1.6)
+                Text("AXIS").font(EarnFont.extraBold(12)).tracking(1.6)
                     .foregroundStyle(Ice.secondary)
                 Spacer()
-                HStack(spacing: 6) {
-                    Circle().fill(Ice.green).frame(width: 8, height: 8)
-                    Text("Live").font(EarnFont.bold(12)).foregroundStyle(Ice.green)
-                }
+                Button("Close") { dismiss() }
+                    .font(EarnFont.bold(14)).foregroundStyle(Ice.blue)
+                    .frame(minWidth: 64, minHeight: 44)
+                    .accessibilityLabel("Close Money")
             }
-            Text("Right Now").font(EarnFont.title(44)).tracking(-1)
+            Text("Money").font(EarnFont.title(30)).tracking(-0.6)
                 .foregroundStyle(dark ? .white : Ice.ink)
-            Text("Digital only. Two picks. No stress.")
-                .font(EarnFont.body(16)).foregroundStyle(Ice.secondary)
+            Text("Make Cash · Digital Only")
+                .font(EarnFont.body(15)).foregroundStyle(Ice.secondary)
         }
     }
 
@@ -135,7 +136,7 @@ struct EarnView: View {
                         Text(approved ? "Approved" : "Approve")
                             .font(EarnFont.extraBold(17)).foregroundStyle(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 17)
-                            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(red))
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(red))
                     }
                     .buttonStyle(.axisPress)
                     .accessibilityLabel("Approve")
@@ -147,7 +148,7 @@ struct EarnView: View {
                         Text("Preview").font(EarnFont.extraBold(17))
                             .foregroundStyle(dark ? .white : Ice.ink)
                             .frame(maxWidth: .infinity).padding(.vertical, 17)
-                            .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .fill(dark ? Color.white.opacity(0.13) : Ice.ink.opacity(0.06)))
                     }
                     .buttonStyle(.axisPress)
@@ -272,7 +273,7 @@ struct EarnView: View {
             .padding(pad)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+                let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
                 switch style {
                 case .glass:
                     shape.fill(.ultraThinMaterial)

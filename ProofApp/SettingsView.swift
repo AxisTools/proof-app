@@ -5,6 +5,8 @@ struct SettingsView: View {
     @Environment(PanelStore.self) var store
     @Environment(DesignStore.self) var design
     @State private var openSection = ""
+    @State private var showDevices = false
+    @State private var devicesAnchor = ""
     @AppStorage("lightsPreset") private var lightsPreset = "Ambient"
     @State private var appearanceUndo: [String: String]? = nil
     @State private var specimenOn = true
@@ -16,6 +18,23 @@ struct SettingsView: View {
                 VStack(spacing: 12) {
                     IceHeader(title: "Settings", subtitle: "Preferences")
                     HubPill()
+
+                    group("Devices") {
+                        Button {
+                            Haptics.tap(); showDevices = true
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Lights · Control · Scenes").font(DesignFont.f(15, .semibold)).foregroundStyle(Ice.ink)
+                                    Text(store.hubOnline == true ? "Hub Connected · Live" : store.hubReason)
+                                        .font(DesignFont.f(13)).foregroundStyle(Ice.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(DesignFont.f(13, .semibold))
+                                    .foregroundStyle(Ice.secondary.opacity(0.6))
+                            }.contentShape(Rectangle()).frame(minHeight: 44)
+                        }.buttonStyle(.plain).accessibilityLabel("Devices")
+                    }
 
                     group("Hub & Connection") {
                         row("Hub Pairing", store.hubOnline == true ? "Connected" : store.hubReason) {
@@ -263,7 +282,9 @@ struct SettingsView: View {
                 .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 110)
             }
             .iceScreen()
+            .sheet(isPresented: $showDevices) { DevicesView(anchor: $devicesAnchor) }
             .onAppear {
+                if [1, 8, 10].contains(AxisAudit.state) { showDevices = true }
                 if AxisAudit.state == 9 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo("settingsEnd", anchor: .bottom) }
                 }

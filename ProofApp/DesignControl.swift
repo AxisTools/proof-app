@@ -24,15 +24,15 @@ struct AxisDesign: Codable, Equatable {
     var dockFloating: Bool = true
     var filledIcons: Bool = false
     var motion: String = "spring"           // spring | gentle | none
-    var screenOrder: [String] = ["home", "devices", "ai", "life", "earn", "settings"]
+    var screenOrder: [String] = ["ai", "life", "settings"]
     var labels: [String: String] = [:]      // key -> shown label, Title Case enforced
     var updatedBy: String = "default"
 
-    static let screens = ["home", "devices", "ai", "life", "earn", "settings"]
-    static let screenNames = ["home": "Home", "devices": "Devices", "ai": "AI",
-                              "life": "Life", "earn": "Earn", "settings": "Settings"]
-    static let screenIcons = ["home": "house", "devices": "macbook.and.iphone",
-                              "ai": "sparkles", "life": "heart", "earn": "dollarsign.circle", "settings": "gearshape"]
+    // Dock only AI, Life, Settings. Devices lives inside Settings,
+    // Money lives inside Life. No Earn label, no Home, no Devices tab.
+    static let screens = ["ai", "life", "settings"]
+    static let screenNames = ["ai": "AI", "life": "Life", "settings": "Settings"]
+    static let screenIcons = ["ai": "sparkles", "life": "heart", "settings": "gearshape"]
 
     mutating func clamp() {
         fontScale = min(max(fontScale, 0.85), 1.25)
@@ -45,11 +45,10 @@ struct AxisDesign: Codable, Equatable {
         var seen = Set<String>()
         screenOrder = screenOrder.filter { Self.screens.contains($0) && seen.insert($0).inserted }
         for s in Self.screens where !screenOrder.contains(s) {
-            // New screens land before Settings, never buried after it.
-            if s == "earn", let i = screenOrder.firstIndex(of: "settings") {
-                screenOrder.insert(s, at: i)
-            } else { screenOrder.append(s) }
+            screenOrder.append(s)
         }
+        // Keep the agreed order no matter what an old hub config says.
+        screenOrder = Self.screens.filter { screenOrder.contains($0) }
         labels = labels.mapValues { AxisDesign.titleCase($0) }
     }
 
@@ -119,6 +118,23 @@ final class DesignStore {
             config = saved
         } else {
             config = AxisDesign()
+        }
+        if !UserDefaults.standard.bool(forKey: "axisGeminiV1") {
+            // Gemini + Elena build: Black Night palette, radius 14,
+            // dock AI/Life/Settings. Kayden can flip to Clean Ice in
+            // Life > Edit > Mode. Hub sync stays live after this.
+            UserDefaults.standard.set(true, forKey: "axisGeminiV1")
+            var next = config
+            next.backgroundHex = "#000000"; next.surfaceHex = "#111419"
+            next.textHex = "#F5F7FA"; next.secondaryHex = "#A8B3C2"
+            next.accentHex = "#F43F5E"; next.cardRadius = 14
+            next.screenOrder = ["ai", "life", "settings"]
+            next.labels = next.labels.filter { ["ai", "life", "settings"].contains($0.key) }
+            next.version += 1
+            next.updatedBy = "Gemini + Elena"
+            next.clamp()
+            config = next
+            save()
         }
     }
 
