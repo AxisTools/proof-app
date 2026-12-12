@@ -79,6 +79,15 @@ struct LifeView: View {
         default: return design.color(hex)
         }
     }
+    func fillColor(_ a: Color) -> Color {
+        switch fill {
+        case "Solid": return a
+        case "Glass": return a.opacity(dark ? 0.14 : 0.20)
+        case "Glow": return a.opacity(0.06)
+        case "Gradient": return a.opacity(0.16)
+        default: return Color.clear
+        }
+    }
     func titleFont(_ size: CGFloat) -> Font {
         fontChoice == "Manrope" ? EarnFont.extraBold(size) : EarnFont.title(size)
     }
@@ -121,12 +130,10 @@ struct LifeView: View {
         .animation(.easeOut(duration: motionMs / 1000), value: cards)
         .sheet(item: Binding(get: { sheetKind.map { SheetID(id: $0) } },
                              set: { sheetKind = $0?.id })) { s in
-            switch s.id {
-            case "money": EarnView()
-            case "health": HealthSheet()
-            case "work": WorkSheet()
-            default: DaySheet()
-            }
+            if s.id == "money" { EarnView() }
+            else if s.id == "health" { HealthSheet() }
+            else if s.id == "work" { WorkSheet() }
+            else { DaySheet() }
         }
         .sheet(isPresented: $editing) { editor }
         .onAppear {
@@ -138,7 +145,7 @@ struct LifeView: View {
 
     func cardButton(_ card: LifeCardItem) -> some View {
         let a = accent(card.colorHex)
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: CGFloat(radius), style: .continuous)
         return Button {
             Haptics.tap()
             sheetKind = card.kind
@@ -159,25 +166,13 @@ struct LifeView: View {
                     }
                 }
             }
-            .padding(.vertical, padV).padding(.horizontal, 12)
+            .padding(.vertical, CGFloat(padV)).padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            .background {
-                switch fill {
-                case "Solid": shape.fill(a)
-                case "Glass":
-                    shape.fill(a.opacity(dark ? 0.14 : 0.20))
-                        .overlay(shape.stroke(Color.white.opacity(0.25), lineWidth: 1))
-                case "Glow": shape.fill(a.opacity(0.06))
-                case "Gradient":
-                    shape.fill(LinearGradient(colors: [a.opacity(0.22), a.opacity(0.04)],
-                                              startPoint: .topLeading, endPoint: .bottomTrailing))
-                default: shape.fill(Color.clear)
-                }
-            }
-            .overlay(shape.stroke(a, lineWidth: border))
+            .background(shape.fill(fillColor(a)))
+            .overlay(shape.stroke(a, lineWidth: CGFloat(border)))
             .shadow(color: fill == "Glow" ? a.opacity(0.35) : Color.black.opacity(shadowLevel * 0.21),
-                    radius: fill == "Glow" ? 14 : shadowLevel * 9,
-                    y: shadowLevel * 3)
+                    radius: fill == "Glow" ? 14 : CGFloat(shadowLevel * 9),
+                    y: CGFloat(shadowLevel * 3))
             .contentShape(shape)
         }
         .buttonStyle(.axisPress)
@@ -230,12 +225,10 @@ struct LifeView: View {
                 }
             }
             Group {
-                switch editorTab {
-                case "Cards": cardsTab
-                case "Look": lookTab
-                case "Mode": modeTab
-                default: textTab
-                }
+                if editorTab == "Cards" { cardsTab }
+                else if editorTab == "Look" { lookTab }
+                else if editorTab == "Mode" { modeTab }
+                else { textTab }
             }
             .frame(minHeight: 216, alignment: .top)
             Spacer(minLength: 0)
