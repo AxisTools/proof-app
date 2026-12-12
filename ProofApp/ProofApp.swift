@@ -10,7 +10,10 @@ struct ProofApp: App {
         WindowGroup {
             Group {
                 if showPreview {
-                    RightNowPreview()
+                    RightNowPreview {
+                        UserDefaults.standard.set(true, forKey: "rightNowPreviewSeen")
+                        showPreview = false
+                    }
                 } else {
                     RootView()
                 }
