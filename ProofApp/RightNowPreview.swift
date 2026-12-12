@@ -244,19 +244,3 @@ struct RightNowPreview: View {
     }
 }
 
-struct RightNowEntry: View {
-    @Binding var show: Bool
-    var body: some View {
-        Button { Haptics.tap(); show = true } label: {
-            HStack(spacing: 10) {
-                Circle().fill(Color(red: 160/255, green: 2/255, blue: 0)).frame(width: 10, height: 10)
-                Text("Right Now").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
-                Text("Preview").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(.white.opacity(0.65))
-            }
-            .padding(.horizontal, 16).padding(.vertical, 14)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.black))
-        }.buttonStyle(.plain)
-    }
-}
