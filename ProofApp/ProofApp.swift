@@ -65,6 +65,7 @@ struct RootView: View {
                 case "devices": DevicesView(anchor: $devicesAnchor)
                 case "ai": AIView()
                 case "life": LifeView()
+                case "earn": EarnView()
                 case "settings": SettingsView()
                 default: HomeView(tab: $tab, devicesAnchor: $devicesAnchor)
                 }
@@ -91,11 +92,11 @@ struct RootView: View {
             themes.applyAutoIfNeeded()
             store.checkAll()
             // Simulator screenshots launch with -axisTab N to open a tab directly.
-            tab = AxisAudit.tab
+            tab = AxisAudit.state == 12 ? design.index(forKey: "earn") : AxisAudit.tab
         }
         .onOpenURL { url in
             // axis://tab/2 opens a tab directly. Lets the simulator screenshot every screen.
-            if url.host == "tab", let n = Int(url.lastPathComponent), (0...4).contains(n) {
+            if url.host == "tab", let n = Int(url.lastPathComponent), (0...5).contains(n) {
                 tab = n
             }
         }
