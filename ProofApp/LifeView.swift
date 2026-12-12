@@ -191,13 +191,8 @@ struct LifeView: View {
                     .frame(minWidth: 64, minHeight: 44)
                     .accessibilityLabel("Done Editing")
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    targetPill("Screen", -1)
-                    ForEach(Array(cards.enumerated()), id: \.element.id) { i, card in
-                        targetPill(card.title, i)
-                    }
-                    Button("Undo") {
+            HStack(spacing: 6) {
+                Button("Undo") {
                         if let last = undoStack.popLast() {
                             cards = last
                             editorSel = min(editorSel, cards.count - 1)
@@ -208,7 +203,14 @@ struct LifeView: View {
                     .frame(minWidth: 56, minHeight: 44)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(ink.opacity(0.18), lineWidth: 1))
-                    .accessibilityLabel("Undo")
+                .accessibilityLabel("Undo")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        targetPill("Screen", -1)
+                        ForEach(Array(cards.enumerated()), id: \.element.id) { i, card in
+                            targetPill(card.title, i)
+                        }
+                    }
                 }
             }
             HStack(spacing: 6) {

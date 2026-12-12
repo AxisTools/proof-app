@@ -95,7 +95,8 @@ struct RootView: View {
                     withAnimation(AxisTokens.spring) { tab = index }
                 } label: {
                     VStack(spacing: 4) {
-                        Image(systemName: design.config.filledIcons || tab == index
+                        Image(systemName: item.0 == "ai" ? "sparkles"
+                              : design.config.filledIcons || tab == index
                               ? item.2 + (item.2.contains(".") ? "" : ".fill") : item.2)
                             .font(.system(size: 20, weight: tab == index ? .semibold : .regular))
                         if design.config.dockLabels {
