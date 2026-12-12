@@ -47,7 +47,7 @@ struct RootView: View {
         ZStack(alignment: .bottom) {
             Group {
                 switch tab {
-                case 0: HomeView(tab: $tab, devicesAnchor: $devicesAnchor, showRightNowPreview: $showRightNowPreview)
+                case 0: HomeView(tab: $tab, devicesAnchor: $devicesAnchor)
                 case 1: DevicesView(anchor: $devicesAnchor)
                 case 2: AIView()
                 case 3: LifeView()
@@ -77,7 +77,7 @@ struct RootView: View {
             store.checkAll()
             // Simulator screenshots launch with -axisTab N to open a tab directly.
             tab = AxisAudit.tab
-            // Preview first: full phone screen at open, once, then Home reopens it.
+            // Preview first: full phone screen at open, once; axis://preview reopens it.
             if AxisAudit.state == 11 || !rightNowPreviewSeen {
                 rightNowPreviewSeen = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
