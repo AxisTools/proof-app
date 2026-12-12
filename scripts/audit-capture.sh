@@ -7,7 +7,7 @@ set -e
 UDID="$1"; BUNDLE="${2:-com.kayden.proofapp}"
 mkdir -p Axis-screenshots
 i=0
-for name in home devices ai life settings model-sheet next-move ai-thinking lights-radar settings-end control right-now-preview; do
+for name in home devices ai life settings model-sheet next-move ai-thinking lights-radar settings-end control right-now-preview earn; do
   xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
   xcrun simctl launch "$UDID" "$BUNDLE" -axisTab "$i"
   sleep 3
