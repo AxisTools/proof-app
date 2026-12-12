@@ -19,12 +19,12 @@ struct ProofApp: App {
 // LiquidGlassKit pattern, with a spring selected pill that slides between tabs.
 // Builder audit route (permanent): -axisTab 0-4 tabs, 5 model sheet,
 // 6 next-move sheet, 7 AI thinking/code state, 8 devices scrolled to
-// Lights/Radar, 9 settings lower sections, 10 devices Control section.
+// Lights/Radar, 9 settings lower sections, 10 devices Control section, 11 Right Now preview.
 // Audit states seed local sample
 // content only in simulator capture, never fake live status in normal use.
 enum AxisAudit {
     static var state: Int { UserDefaults.standard.integer(forKey: "axisTab") }
-    static var tab: Int { [0,1,2,3,4,2,0,2,1,4,1][min(max(state,0),10)] }
+    static var tab: Int { [0,1,2,3,4,2,0,2,1,4,1,0][min(max(state,0),11)] }
 }
 
 struct RootView: View {
@@ -32,6 +32,8 @@ struct RootView: View {
     @Environment(PanelStore.self) var store
     @State private var tab = 0
     @State private var devicesAnchor = ""
+    @State private var showRightNowPreview = false
+    @AppStorage("rightNowPreviewSeen") private var rightNowPreviewSeen = false
 
     let tabs: [(String, String)] = [
         ("Home", "house"),
@@ -45,7 +47,7 @@ struct RootView: View {
         ZStack(alignment: .bottom) {
             Group {
                 switch tab {
-                case 0: HomeView(tab: $tab, devicesAnchor: $devicesAnchor)
+                case 0: HomeView(tab: $tab, devicesAnchor: $devicesAnchor, showRightNowPreview: $showRightNowPreview)
                 case 1: DevicesView(anchor: $devicesAnchor)
                 case 2: AIView()
                 case 3: LifeView()
@@ -67,16 +69,29 @@ struct RootView: View {
             }
         }
         .onChange(of: tab) { _, _ in store.checkAll() }
+        .fullScreenCover(isPresented: $showRightNowPreview) {
+            RightNowPreview()
+        }
         .onAppear {
             themes.applyAutoIfNeeded()
             store.checkAll()
             // Simulator screenshots launch with -axisTab N to open a tab directly.
             tab = AxisAudit.tab
+            // Preview first: full phone screen at open, once, then Home reopens it.
+            if AxisAudit.state == 11 || !rightNowPreviewSeen {
+                rightNowPreviewSeen = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showRightNowPreview = true
+                }
+            }
         }
         .onOpenURL { url in
             // axis://tab/2 opens a tab directly. Lets the simulator screenshot every screen.
             if url.host == "tab", let n = Int(url.lastPathComponent), (0...4).contains(n) {
                 tab = n
+            }
+            if url.host == "preview" {
+                showRightNowPreview = true
             }
         }
     }
