@@ -110,12 +110,14 @@ struct RightNowPreview: View {
 
                     Spacer()
                 }
-                .padding(.horizontal, 22)
+                .frame(width: geo.size.width - 44)
                 .padding(.vertical, 18)
                 .scaleEffect(entered ? 1 : 0.94)
                 .offset(y: entered ? 0 : 34)
                 .opacity(entered ? 1 : 0)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
         }
         .preferredColorScheme(.dark)
         .onAppear {
@@ -175,7 +177,8 @@ struct RightNowPreview: View {
             Canvas { context, canvasSize in
                 for i in 0..<26 {
                     let seed = Double(i) * 37.7
-                    let x = (sin(seed) * 0.5 + 0.5) * canvasSize.width
+                    let hash = abs(sin(seed) * 43758.5453).truncatingRemainder(dividingBy: 1)
+                    let x = hash * canvasSize.width
                     let rise = (t * (7 + Double(i % 5) * 2) + seed * 9)
                         .truncatingRemainder(dividingBy: canvasSize.height + 40)
                     let y = canvasSize.height + 20 - rise
