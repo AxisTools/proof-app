@@ -4,23 +4,10 @@ import SwiftUI
 struct ProofApp: App {
     @State private var themes = ThemeStore()
     @State private var store = PanelStore()
-    @State private var showPreview = AxisAudit.state == 11 || !UserDefaults.standard.bool(forKey: "rightNowPreviewSeen")
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if showPreview {
-                    RightNowPreview {
-                        UserDefaults.standard.set(true, forKey: "rightNowPreviewSeen")
-                        showPreview = false
-                    }
-                } else {
-                    RootView()
-                }
-            }
-            .onOpenURL { url in
-                if url.host == "preview" { showPreview = true }
-            }
+            RootView()
                 .environment(themes)
                 .environment(store)
                 .preferredColorScheme(.light)
@@ -32,12 +19,12 @@ struct ProofApp: App {
 // LiquidGlassKit pattern, with a spring selected pill that slides between tabs.
 // Builder audit route (permanent): -axisTab 0-4 tabs, 5 model sheet,
 // 6 next-move sheet, 7 AI thinking/code state, 8 devices scrolled to
-// Lights/Radar, 9 settings lower sections, 10 devices Control section, 11 Right Now preview.
+// Lights/Radar, 9 settings lower sections, 10 devices Control section.
 // Audit states seed local sample
 // content only in simulator capture, never fake live status in normal use.
 enum AxisAudit {
     static var state: Int { UserDefaults.standard.integer(forKey: "axisTab") }
-    static var tab: Int { [0,1,2,3,4,2,0,2,1,4,1,0][min(max(state,0),11)] }
+    static var tab: Int { [0,1,2,3,4,2,0,2,1,4,1][min(max(state,0),10)] }
 }
 
 struct RootView: View {
