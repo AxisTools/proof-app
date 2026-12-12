@@ -4,11 +4,24 @@ import SwiftUI
 struct ProofApp: App {
     @State private var themes = ThemeStore()
     @State private var store = PanelStore()
+    @State private var showPreview = AxisAudit.state == 11 || !UserDefaults.standard.bool(forKey: "rightNowPreviewSeen")
     @State private var design = DesignStore.shared
 
     var body: some Scene {
         WindowGroup {
-            RightNowPreviewHost { RootView() }
+            Group {
+                if showPreview {
+                    RightNowPreview {
+                        UserDefaults.standard.set(true, forKey: "rightNowPreviewSeen")
+                        showPreview = false
+                    }
+                } else {
+                    RootView()
+                }
+            }
+            .onOpenURL { url in
+                if url.host == "preview" { showPreview = true }
+            }
                 .environment(themes)
                 .environment(store)
                 .environment(design)
