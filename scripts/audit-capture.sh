@@ -2,12 +2,12 @@
 # Axis builder audit capture: every tab, sheet, and state, no Kayden needed.
 # Run in CI after simulator boot + app install. $1 = simulator UDID, $2 = bundle id.
 # States: 0 home 1 devices 2 ai 3 life 4 settings 5 model-sheet
-#         6 next-move-sheet 7 ai-thinking 8 lights-radar 9 settings-end 10 control
+#         6 next-move-sheet 7 ai-thinking 8 lights-radar 9 settings-end 10 control 11 right-now-preview
 set -e
 UDID="$1"; BUNDLE="${2:-com.kayden.proofapp}"
 mkdir -p Axis-screenshots
 i=0
-for name in home devices ai life settings model-sheet next-move ai-thinking lights-radar settings-end control; do
+for name in home devices ai life settings model-sheet next-move ai-thinking lights-radar settings-end control right-now-preview; do
   xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
   xcrun simctl launch "$UDID" "$BUNDLE" -axisTab "$i"
   sleep 3
