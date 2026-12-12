@@ -4,7 +4,6 @@ struct HomeView: View {
     @Environment(PanelStore.self) var store
     @Binding var tab: Int
     @Binding var devicesAnchor: String
-    @Binding var showRightNowPreview: Bool
     @State private var editingNextMove = false
     @State private var activityFilter = "All"
     @AppStorage("lightsOn") private var lightsOn = true
@@ -37,8 +36,6 @@ struct HomeView: View {
                         .font(.system(size: 30, weight: .bold)).padding(.top, 6)
                 }
                 HubPill()
-
-                RightNowEntry(show: $showRightNowPreview)
 
                 IceCard {
                     VStack(alignment: .leading, spacing: 10) {
