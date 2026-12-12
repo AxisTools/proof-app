@@ -52,18 +52,19 @@ struct RightNowPreview: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Text("AXIS")
-                            .font(DesignFont.f(12, .bold)).tracking(2.2)
+                            .font(.system(size: 12, weight: .bold)).tracking(2.2)
                             .foregroundStyle(.white.opacity(0.55))
                         Spacer()
                         Text(Date(), format: .dateTime.hour().minute())
-                            .font(DesignFont.f(13, .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.55))
                         Button {
                             Haptics.tap()
+                            UserDefaults.standard.set(true, forKey: "rightNowPreviewSeen")
                             dismiss()
                         } label: {
                             Image(systemName: "xmark")
-                                .font(DesignFont.f(13, .bold))
+                                .font(.system(size: 13, weight: .bold))
                                 .foregroundStyle(.white.opacity(0.85))
                                 .frame(width: 34, height: 34)
                                 .background(Circle().fill(.white.opacity(0.12)))
@@ -77,7 +78,7 @@ struct RightNowPreview: View {
                     HStack(spacing: 8) {
                         liveDot
                         Text("LIVE")
-                            .font(DesignFont.f(11, .heavy)).tracking(2.4)
+                            .font(.system(size: 11, weight: .heavy)).tracking(2.4)
                             .foregroundStyle(Color(red: 1, green: 0.42, blue: 0.38))
                     }
                     Text("Right Now")
@@ -86,7 +87,7 @@ struct RightNowPreview: View {
                         .foregroundStyle(.white)
                         .padding(.top, 10)
                     Text(status)
-                        .font(DesignFont.f(16, .medium))
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.white.opacity(0.66))
                         .padding(.top, 8)
                         .animation(.easeInOut(duration: 0.35), value: status)
@@ -101,7 +102,7 @@ struct RightNowPreview: View {
                     Text(previewPick.isEmpty
                          ? "Preview only · Nothing runs yet"
                          : "Preview pick saved · Nothing ran yet")
-                        .font(DesignFont.f(13, .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.58))
                         .frame(maxWidth: .infinity)
                         .padding(.top, 20)
@@ -202,13 +203,13 @@ struct RightNowPreview: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: pick.icon)
-                    .font(DesignFont.f(21, .semibold))
+                    .font(.system(size: 21, weight: .semibold))
                 Text(pick.label)
                     .font(.system(size: 21, weight: .heavy, design: .rounded))
                 Spacer()
                 if selected {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(DesignFont.f(21, .semibold))
+                        .font(.system(size: 21, weight: .semibold))
                         .transition(.scale.combined(with: .opacity))
                 }
             }
@@ -243,5 +244,3 @@ struct RightNowPreview: View {
         )
     }
 }
-
-
