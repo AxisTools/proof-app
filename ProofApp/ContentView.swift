@@ -4,6 +4,7 @@ struct HomeView: View {
     @Environment(PanelStore.self) var store
     @Binding var tab: Int
     @Binding var devicesAnchor: String
+    @Binding var showRightNowPreview: Bool
     @State private var editingNextMove = false
     @State private var activityFilter = "All"
     @AppStorage("lightsOn") private var lightsOn = true
@@ -37,6 +38,18 @@ struct HomeView: View {
                 }
                 HubPill()
 
+                Button { Haptics.tap(); showRightNowPreview = true } label: {
+                    HStack(spacing: 10) {
+                        Circle().fill(Color(red: 160/255, green: 2/255, blue: 0)).frame(width: 10, height: 10)
+                        Text("Right Now").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                        Text("Preview").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(.white.opacity(0.65))
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 14)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.black))
+                }.buttonStyle(.plain)
+
                 IceCard {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .top) {
@@ -56,6 +69,37 @@ struct HomeView: View {
                             .padding(.horizontal, 14).padding(.vertical, 12)
                             .background(RoundedRectangle(cornerRadius: 14).stroke(Ice.ink.opacity(0.12), lineWidth: 1))
                         }.buttonStyle(.plain)
+                    }
+                }
+
+                IceCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Scenes").font(.system(size: 17, weight: .bold)).foregroundStyle(Ice.ink)
+                            Spacer()
+                            Text("One Tap, Whole Job").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ice.secondary)
+                        }
+                        HStack(spacing: 8) {
+                            ForEach(AxisScene.all) { scene in
+                                Button { Haptics.tap(); store.runScene(scene) } label: {
+                                    VStack(spacing: 5) {
+                                        Image(systemName: scene.icon)
+                                            .font(.system(size: 18, weight: .semibold))
+                                            .foregroundStyle(store.activeScene == scene.key ? .white : Ice.blue)
+                                        Text(scene.label).font(.system(size: 13, weight: .bold))
+                                            .foregroundStyle(store.activeScene == scene.key ? .white : Ice.ink)
+                                        Text(scene.blurb).font(.system(size: 10, weight: .medium))
+                                            .foregroundStyle(store.activeScene == scene.key ? .white.opacity(0.85) : Ice.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity).padding(.vertical, 11)
+                                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .fill(store.activeScene == scene.key ? Ice.blue : Ice.ink.opacity(0.05)))
+                                }.buttonStyle(.plain).disabled(store.sceneBusy)
+                            }
+                        }
+                        Text(store.sceneProof).font(.system(size: 13)).foregroundStyle(Ice.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
