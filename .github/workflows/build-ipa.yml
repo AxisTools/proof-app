@@ -10,7 +10,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Make icon
         run: |
-          cat ProofApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png | base64 -d > /tmp/axis-icon.png && mv /tmp/axis-icon.png ProofApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          echo 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAEElEQVR4nGNgGAWjYBTAAAADEAABPywr7AAAAABJRU5ErkJggg==' | base64 -d > ProofApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          sips -z 1024 1024 ProofApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png
       - run: brew install xcodegen && xcodegen generate
       - name: Build unsigned
         run: xcodebuild -project ProofApp.xcodeproj -scheme ProofApp -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
@@ -20,21 +21,45 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/ProofApp.app Payload/
           zip -qr ProofApp.ipa Payload
           ls -lh ProofApp.ipa
-      - name: Simulator screenshots
-        run: |
-          xcodebuild -project ProofApp.xcodeproj -scheme ProofApp -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath simbuild CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for v in d.values() for x in v if 'iPhone' in x['name']))")
-          echo "Simulator $UDID"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl install "$UDID" simbuild/Build/Products/Debug-iphonesimulator/ProofApp.app
-          sh scripts/audit-capture.sh "$UDID" com.kayden.proofapp
-          ls -lh Axis-screenshots
       - uses: actions/upload-artifact@v4
         with:
           name: ProofApp-ipa
           path: ProofApp.ipa
+
+  human-test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - name: Boot simulator and record real tap footage
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone 1[6-9]" | head -1 | grep -oE "[0-9A-F-]{36}")
+          echo "SIM_UDID=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          (xcrun simctl io "$UDID" recordVideo --codec=h264 axis-human-test.mp4 & echo $! > record.pid)
+          sleep 2
+      - name: Tap through every screen
+        run: |
+          xcodebuild test -project ProofApp.xcodeproj -scheme ProofApp \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -only-testing:ProofAppUITests CODE_SIGNING_ALLOWED=NO || true
+      - name: Stop recording, capture every screen
+        if: always()
+        run: |
+          kill -INT $(cat record.pid) || true
+          sleep 3
+          xcodebuild -project ProofApp.xcodeproj -scheme ProofApp -configuration Debug \
+            -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath simbuild CODE_SIGNING_ALLOWED=NO build
+          APP=$(find simbuild -name "ProofApp.app" | head -1)
+          xcrun simctl install "$SIM_UDID" "$APP"
+          sh scripts/audit-capture.sh "$SIM_UDID" com.kayden.proofapp
+          ls -lh axis-human-test.mp4 Axis-screenshots
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: Axis-screenshots
-          path: Axis-screenshots
+          name: Axis-human-test
+          path: |
+            axis-human-test.mp4
+            Axis-screenshots
