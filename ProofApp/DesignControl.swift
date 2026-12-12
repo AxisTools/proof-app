@@ -24,15 +24,15 @@ struct AxisDesign: Codable, Equatable {
     var dockFloating: Bool = true
     var filledIcons: Bool = false
     var motion: String = "spring"           // spring | gentle | none
-    var screenOrder: [String] = ["home", "devices", "ai", "life", "settings"]
+    var screenOrder: [String] = ["home", "devices", "ai", "life", "earn", "settings"]
     var labels: [String: String] = [:]      // key -> shown label, Title Case enforced
     var updatedBy: String = "default"
 
-    static let screens = ["home", "devices", "ai", "life", "settings"]
+    static let screens = ["home", "devices", "ai", "life", "earn", "settings"]
     static let screenNames = ["home": "Home", "devices": "Devices", "ai": "AI",
-                              "life": "Life", "settings": "Settings"]
+                              "life": "Life", "earn": "Earn", "settings": "Settings"]
     static let screenIcons = ["home": "house", "devices": "macbook.and.iphone",
-                              "ai": "sparkles", "life": "heart", "settings": "gearshape"]
+                              "ai": "sparkles", "life": "heart", "earn": "dollarsign.circle", "settings": "gearshape"]
 
     mutating func clamp() {
         fontScale = min(max(fontScale, 0.85), 1.25)
@@ -44,7 +44,12 @@ struct AxisDesign: Codable, Equatable {
         if !["spring", "gentle", "none"].contains(motion) { motion = "spring" }
         var seen = Set<String>()
         screenOrder = screenOrder.filter { Self.screens.contains($0) && seen.insert($0).inserted }
-        for s in Self.screens where !screenOrder.contains(s) { screenOrder.append(s) }
+        for s in Self.screens where !screenOrder.contains(s) {
+            // New screens land before Settings, never buried after it.
+            if s == "earn", let i = screenOrder.firstIndex(of: "settings") {
+                screenOrder.insert(s, at: i)
+            } else { screenOrder.append(s) }
+        }
         labels = labels.mapValues { AxisDesign.titleCase($0) }
     }
 
