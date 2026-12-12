@@ -5,6 +5,7 @@ import SwiftUI
 // Preview only. A tap records the preview pick on this phone and shows a
 // short confirmation. It never runs a room scene or claims proof.
 struct RightNowPreview: View {
+    var onClose: (() -> Void)? = nil
     @Environment(PanelStore.self) var store
     @Environment(\.dismiss) var dismiss
     @AppStorage("rightNowPreviewPick") private var previewPick = ""
@@ -60,7 +61,7 @@ struct RightNowPreview: View {
                             .foregroundStyle(.white.opacity(0.55))
                         Button {
                             Haptics.tap()
-                            dismiss()
+                            if let onClose { onClose() } else { dismiss() }
                         } label: {
                             Image(systemName: "xmark")
                                 .font(DesignFont.f(13, .bold))
@@ -245,21 +246,3 @@ struct RightNowPreview: View {
 }
 
 
-struct RightNowPreviewHost<Content: View>: View {
-    @ViewBuilder var content: Content
-    @State private var show = false
-    @AppStorage("rightNowPreviewSeen") private var seen = false
-    var body: some View {
-        content
-            .fullScreenCover(isPresented: $show) { RightNowPreview() }
-            .onAppear {
-                if AxisAudit.state == 11 || !seen {
-                    seen = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { show = true }
-                }
-            }
-            .onOpenURL { url in
-                if url.host == "preview" { show = true }
-            }
-    }
-}
