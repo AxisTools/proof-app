@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct ProofApp: App {
+    init() { EarnFonts.register() }
     @State private var themes = ThemeStore()
     @State private var store = PanelStore()
     @State private var showPreview = AxisAudit.state == 11 || !UserDefaults.standard.bool(forKey: "rightNowPreviewSeen")
