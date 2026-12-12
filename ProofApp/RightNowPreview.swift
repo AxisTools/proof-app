@@ -6,6 +6,7 @@ import SwiftUI
 // short confirmation. It never runs a room scene or claims proof.
 struct RightNowPreview: View {
     var onClose: (() -> Void)? = nil
+    init(onClose: (() -> Void)? = nil) { self.onClose = onClose }
     @Environment(PanelStore.self) var store
     @Environment(\.dismiss) var dismiss
     @AppStorage("rightNowPreviewPick") private var previewPick = ""
