@@ -1,5 +1,21 @@
 import SwiftUI
 import UIKit
+import Network
+
+// Wake the mini PC before asking the Local Brain, so PC-off is not a wall.
+// Magic packet to the PC network card. Harmless if it is already on.
+func wakeMiniPC() {
+    let mac: [UInt8] = [0xB0, 0xDC, 0xEF, 0x64, 0xDA, 0x5C]
+    var packet = [UInt8](repeating: 0xFF, count: 6)
+    for _ in 0..<16 { packet += mac }
+    let conn = NWConnection(host: "255.255.255.255", port: 9, using: .udp)
+    conn.stateUpdateHandler = { state in
+        if case .ready = state {
+            conn.send(content: Data(packet), completion: .contentProcessed { _ in conn.cancel() })
+        }
+    }
+    conn.start(queue: .global())
+}
 
 struct ChatMessage: Identifiable {
     var id = UUID()
@@ -473,6 +489,7 @@ struct AIView: View {
             let t0 = Date()
             var firstAt: Date? = nil
             var full = ""
+            wakeMiniPC()
             // 1) Axis Local Brain on the mini PC: cloned Elena files,
             //    skills, memory, tools. Plain streaming text.
             if let brainURL = URL(string: "http://\(pc):8799/chat") {
