@@ -117,7 +117,7 @@ final class PanelStore {
         tvAddress = Self.saved(d, "tvAddress", "10.0.0.10")
         a16Address = Self.saved(d, "a16Address", "10.0.0.89")
         ps4Address = Self.saved(d, "ps4Address", "10.0.0.160")
-        ollamaModel = d.string(forKey: "ollamaModel") ?? "axis-brain"
+        ollamaModel = d.string(forKey: "ollamaModel") ?? "axis-elena"
         nextMove = d.string(forKey: "nextMove") ?? "Tap to set your next move"
         moneyNote = d.string(forKey: "moneyNote") ?? ""
         cruzeNote = d.string(forKey: "cruzeNote") ?? ""
