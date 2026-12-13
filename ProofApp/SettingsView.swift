@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage("lightsPreset") private var lightsPreset = "Ambient"
     @State private var appearanceUndo: [String: String]? = nil
     @State private var specimenOn = true
+    @Environment(\.openURL) private var openURL
     let accents = ["Blue", "Indigo", "Green", "Orange", "Pink", "Purple", "White"]
 
     var body: some View {
@@ -18,6 +19,24 @@ struct SettingsView: View {
                 VStack(spacing: 12) {
                     IceHeader(title: "Settings", subtitle: "Preferences")
                     HubPill()
+
+                    group("Update Axis") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") · Build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")")
+                                .font(DesignFont.f(13)).foregroundStyle(Ice.secondary)
+                            Button {
+                                Haptics.tap()
+                                if let url = URL(string: "http://\(store.pcAddress):8766/axis.ipa") { openURL(url) }
+                            } label: {
+                                Text("Update Axis").font(DesignFont.f(16, .bold))
+                                    .foregroundStyle(.white).frame(maxWidth: .infinity)
+                                    .padding(.vertical, 13)
+                                    .background(RoundedRectangle(cornerRadius: 14).fill(Ice.blue))
+                            }.buttonStyle(.plain).accessibilityLabel("Update Axis")
+                            Text("Gets the newest Axis from your mini PC. Then open it in siboot, same slot, Install.")
+                                .font(DesignFont.f(13)).foregroundStyle(Ice.secondary)
+                        }
+                    }
 
                     group("Devices") {
                         Button {

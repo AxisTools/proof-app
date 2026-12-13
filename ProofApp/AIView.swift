@@ -10,7 +10,7 @@ struct ChatMessage: Identifiable {
 struct AIView: View {
     @Environment(PanelStore.self) var store
     @State private var messages: [ChatMessage] = [
-        ChatMessage(role: "assistant", text: "I run on your mini PC first, free and local. Ask me anything, or tap a starter.")
+        ChatMessage(role: "assistant", text: "Hey Kayden. I run on your mini PC, private and local. Ask me anything.")
     ]
     @State private var input = ""
     @State private var busy = false
@@ -26,6 +26,7 @@ struct AIView: View {
     @State private var streamTask: Task<Void, Never>? = nil
     @State private var showChecklist = false
     @State private var showPinned = false
+    @State private var timing = ""
 
     var body: some View {
         VStack(spacing: 12) {
@@ -112,19 +113,29 @@ struct AIView: View {
                             }
                         }
                         ForEach(messages) { message in
-                            HStack {
-                                if message.role == "user" { Spacer() }
+                            HStack(alignment: .top) {
+                                if message.role == "user" { Spacer(minLength: 56) }
                                 Text(message.text.isEmpty ? "Thinking..." : message.text)
-                                    .font(DesignFont.f(16)).foregroundStyle(message.role == "user" ? .white : Ice.ink)
-                                    .lineSpacing(4)
-                                    .padding(message.role == "user" ? 12 : 2)
-                                    .background(message.role == "user" ? Ice.blue : Color.clear)
-                                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                    .font(message.role == "user" ? DesignFont.f(16)
+                                          : .system(size: 17, design: .serif))
+                                    .foregroundStyle(Ice.ink)
+                                    .lineSpacing(5)
+                                    .padding(.horizontal, message.role == "user" ? 14 : 2)
+                                    .padding(.vertical, message.role == "user" ? 9 : 2)
+                                    .background(message.role == "user"
+                                                ? Ice.ink.opacity(0.07) : Color.clear)
+                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    .frame(maxWidth: .infinity,
+                                           alignment: message.role == "user" ? .trailing : .leading)
                                     .contextMenu {
                                         Button("Copy Block", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.text }
                                     }
-                                if message.role != "user" { Spacer() }
+                                if message.role != "user" { Spacer(minLength: 24) }
                             }.id(message.id)
+                        }
+                        if !timing.isEmpty {
+                            HStack { Text(timing).font(DesignFont.f(12))
+                                .foregroundStyle(Ice.secondary); Spacer() }
                         }
                         if busy {
                             HStack(spacing: 8) {
@@ -151,6 +162,20 @@ struct AIView: View {
                     IceChip(title: "Tidy Checklist") { showChecklist = true }
                 }.padding(.horizontal, 16)
             }
+            HStack(spacing: 8) {
+                Button { loadModels(); showModels = true } label: {
+                    HStack(spacing: 5) {
+                        Circle().fill(status == "Connected" ? Ice.green : Ice.secondary)
+                            .frame(width: 7, height: 7)
+                        Text("Axis Brain · Local").font(DesignFont.f(13, .semibold))
+                        Image(systemName: "chevron.down").font(DesignFont.f(10, .bold))
+                    }.foregroundStyle(Ice.ink)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(Capsule().fill(Ice.card))
+                    .overlay(Capsule().stroke(Ice.ink.opacity(0.10), lineWidth: 1))
+                }.buttonStyle(.plain).accessibilityLabel("Model")
+                Spacer()
+            }.padding(.horizontal, 16)
             HStack(spacing: 8) {
                 TextField("Message Axis...", text: $input, axis: .vertical)
                     .font(DesignFont.f(16)).foregroundStyle(Ice.ink).lineLimit(1...4).padding(.vertical, 8)
@@ -442,36 +467,67 @@ struct AIView: View {
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        let pc = store.pcAddress
+        let ask = text
         streamTask = Task {
-            do {
-                let (bytes, _) = try await URLSession.shared.bytes(for: request)
-                var full = ""
-                for try await line in bytes.lines {
-                    guard let data = line.data(using: .utf8),
-                          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                          let message = json["message"] as? [String: Any],
-                          let chunk = message["content"] as? String else { continue }
-                    full += chunk
-                    let snapshot = full
-                    await MainActor.run {
-                        if let index = messages.firstIndex(where: { $0.id == replyID }) {
-                            messages[index].text = snapshot
+            let t0 = Date()
+            var firstAt: Date? = nil
+            var full = ""
+            // 1) Axis Local Brain on the mini PC: cloned Elena files,
+            //    skills, memory, tools. Plain streaming text.
+            if let brainURL = URL(string: "http://\(pc):8799/chat") {
+                var req = URLRequest(url: brainURL)
+                req.httpMethod = "POST"; req.timeoutInterval = 8
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.httpBody = try? JSONSerialization.data(withJSONObject: ["q": ask])
+                if let (bytes, _) = try? await URLSession.shared.bytes(for: req) {
+                    for try await line in bytes.lines {
+                        if firstAt == nil && !line.isEmpty { firstAt = Date() }
+                        full += line + "\n"
+                        let snapshot = full
+                        await MainActor.run {
+                            if let index = messages.firstIndex(where: { $0.id == replyID }) {
+                                messages[index].text = snapshot
+                            }
+                            status = "Connected"; route = "Local Brain"
                         }
-                        status = "Connected"
                     }
                 }
-                let finalText = full
-                await MainActor.run {
-                    busy = false
+            }
+            // 2) Fallback: Ollama direct, same PC, same local model.
+            if full.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                do {
+                    let (bytes, _) = try await URLSession.shared.bytes(for: request)
+                    for try await line in bytes.lines {
+                        guard let data = line.data(using: .utf8),
+                              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                              let message = json["message"] as? [String: Any],
+                              let chunk = message["content"] as? String else { continue }
+                        if firstAt == nil && !chunk.isEmpty { firstAt = Date() }
+                        full += chunk
+                        let snapshot = full
+                        await MainActor.run {
+                            if let index = messages.firstIndex(where: { $0.id == replyID }) {
+                                messages[index].text = snapshot
+                            }
+                            status = "Connected"; route = "Mini PC"
+                        }
+                    }
+                } catch { }
+            }
+            let finalText = full.trimmingCharacters(in: .whitespacesAndNewlines)
+            let firstS = firstAt.map { $0.timeIntervalSince(t0) } ?? -1
+            let totalS = Date().timeIntervalSince(t0)
+            await MainActor.run {
+                busy = false
+                if finalText.isEmpty {
+                    if let index = messages.firstIndex(where: { $0.id == replyID }) {
+                        messages[index].text = "Could not reach Axis Brain. Check the mini PC is on, Ollama is running, and start_axis_brain.bat is open."
+                    }
+                    status = "Not connected"; timing = ""
+                } else {
+                    timing = String(format: "First word %.2fs · Full answer %.2fs · Local", firstS, totalS)
                     storeCache(lower, finalText)
-                }
-            } catch {
-                await MainActor.run {
-                    busy = false
-                    if let index = messages.firstIndex(where: { $0.id == replyID }), messages[index].text.isEmpty {
-                        messages[index].text = "Could not reach Axis Brain. Check that your Mini PC and Ollama are running."
-                    }
-                    status = "Not connected"
                 }
             }
         }
