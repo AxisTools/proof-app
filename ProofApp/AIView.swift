@@ -477,10 +477,10 @@ struct AIView: View {
             //    skills, memory, tools. Plain streaming text.
             if let brainURL = URL(string: "http://\(pc):8799/chat") {
                 var req = URLRequest(url: brainURL)
-                req.httpMethod = "POST"; req.timeoutInterval = 8
+                req.httpMethod = "POST"; req.timeoutInterval = 60
                 req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 req.httpBody = try? JSONSerialization.data(withJSONObject: ["q": ask])
-                if let (bytes, _) = try? await URLSession.shared.bytes(for: req) {
+                if let (bytes, response) = try? await URLSession.shared.bytes(for: req), (response as? HTTPURLResponse)?.statusCode == 200 {
                     do {
                     for try await line in bytes.lines {
                         if firstAt == nil && !line.isEmpty { firstAt = Date() }
