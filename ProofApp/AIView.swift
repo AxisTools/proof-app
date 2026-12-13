@@ -481,6 +481,7 @@ struct AIView: View {
                 req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 req.httpBody = try? JSONSerialization.data(withJSONObject: ["q": ask])
                 if let (bytes, _) = try? await URLSession.shared.bytes(for: req) {
+                    do {
                     for try await line in bytes.lines {
                         if firstAt == nil && !line.isEmpty { firstAt = Date() }
                         full += line + "\n"
@@ -492,6 +493,7 @@ struct AIView: View {
                             status = "Connected"; route = "Local Brain"
                         }
                     }
+                    } catch { }
                 }
             }
             // 2) Fallback: Ollama direct, same PC, same local model.
