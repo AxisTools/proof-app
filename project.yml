@@ -11,7 +11,7 @@ targets:
     preBuildScripts:
       - name: Restore assets
         script: |
-          if [ ! -d "$SRCROOT/AxisHunt/Sounds" ]; then cat "$SRCROOT"/assets.b64.part-* | base64 -d > /tmp/ah-assets.zip && unzip -o -q /tmp/ah-assets.zip -d "$SRCROOT"; fi
+          if [ ! -f "$SRCROOT/AxisHunt/Sounds/ambient.m4a" ]; then cat "$SRCROOT"/assets.b64.part-* | base64 -d > /tmp/ah-assets.zip && unzip -o -q /tmp/ah-assets.zip -d "$SRCROOT"; fi
     sources:
       - AxisHunt
     info:
