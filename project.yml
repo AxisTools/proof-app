@@ -12,6 +12,7 @@ targets:
       - name: Restore assets
         script: |
           if [ ! -d "$SRCROOT/AxisHunt/Sounds" ]; then cat "$SRCROOT"/assets.b64.part-* | base64 -d > /tmp/ah-assets.zip && unzip -o -q /tmp/ah-assets.zip -d "$SRCROOT"; fi
+          xcrun --sdk iphoneos swiftc -typecheck -target arm64-apple-ios17.0 "$SRCROOT"/AxisHunt/*.swift "$SRCROOT"/AxisHunt/Views/*.swift 2>&1 | head -40 | while IFS= read -r line; do echo "::error::$line"; done || true
     sources:
       - AxisHunt
     info:
