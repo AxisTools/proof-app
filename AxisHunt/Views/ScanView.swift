@@ -190,8 +190,8 @@ struct ARContainer: UIViewRepresentable {
 
 struct SpinComponent: Component {}
 final class SpinSystem: System {
-    required init(scene: Scene) {}
-    func update(context: SceneUpdateContext) {
+    required init(scene: RealityKit.Scene) {}
+    func update(context: RealityKit.SceneUpdateContext) {
         for entity in context.entities(matching: .init(where: .has(SpinComponent.self)), updatingSystemWhen: .rendering) {
             entity.orientation *= simd_quatf(angle: Float(context.deltaTime) * 0.9, axis: [0, 1, 0])
             entity.position.y = sin(Float(Date().timeIntervalSince1970) * 2) * 0.05
