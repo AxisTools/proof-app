@@ -4,34 +4,87 @@ options:
   deploymentTarget:
     iOS: "17.0"
 targets:
-  ProofApp:
+  AxisDay:
     type: application
     platform: iOS
     deploymentTarget: "17.0"
     preBuildScripts:
-      - name: Restore assets
+      - name: Make Axis Day icon
         script: |
-          if [ ! -f "$SRCROOT/AxisHunt/Sounds/ambient.m4a" ]; then cat "$SRCROOT"/assets.b64.part-* | base64 -d > /tmp/ah-assets.zip && unzip -o -q /tmp/ah-assets.zip -d "$SRCROOT"; fi
+          python3 - <<'PYEOF'
+          import struct, zlib, os
+          size = 1024
+          rows = []
+          for y in range(size):
+              row = bytearray([0])
+              for x in range(size):
+                  t = (x + y) / (2 * size)
+                  r, g, b = int(10 + 90 * t), int(10 + 8 * t), int(12 + 6 * t)
+                  dx, dy = x - 512, y - 512
+                  if dx * dx + dy * dy < 210 * 210:
+                      r, g, b = 235, 38, 0
+                  row += bytes([r, g, b, 255])
+              rows.append(bytes(row))
+          def chunk(kind, data):
+              c = struct.pack(">I", len(data)) + kind + data
+              return c + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n"
+          png += chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+          png += chunk(b"IDAT", zlib.compress(b"".join(rows), 6))
+          png += chunk(b"IEND", b"")
+          path = os.path.join(os.environ["SRCROOT"], "axis-day-app/AxisDay/Assets.xcassets/AppIcon.appiconset/icon-1024.png")
+          open(path, "wb").write(png)
+          PYEOF
     sources:
-      - path: AxisHunt
-        excludes:
-          - Sounds/**
-      - path: AxisHunt/Sounds
-        type: folder
+      - axis-day-app/AxisDay
+    dependencies:
+      - target: AxisDayWidget
+        embed: true
     info:
-      path: AxisHunt/Info.plist
+      path: axis-day-app/AxisDay/Info.plist
       properties:
-        CFBundleDisplayName: Axis Hunt
+        CFBundleDisplayName: Axis Day
         UILaunchStoryboardName: ""
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSCameraUsageDescription: Axis Hunt uses the camera to show rogue units in AR around you.
-        NSLocationWhenInUseUsageDescription: Axis Hunt uses your location to place rogue units near your home base.
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kayden.axishunt
-        SWIFT_VERSION: "5.9"
+        PRODUCT_BUNDLE_IDENTIFIER: com.kayden.axisday
+        PRODUCT_NAME: ProofApp
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1"
-        INFOPLIST_FILE: AxisHunt/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.9"
         ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+  AxisDayWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - axis-day-app/AxisDayWidget
+    info:
+      path: axis-day-app/AxisDayWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Axis Day
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kayden.axisday.widget
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.9"
+        SKIP_INSTALL: YES
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+schemes:
+  ProofApp:
+    build:
+      targets:
+        AxisDay: all
