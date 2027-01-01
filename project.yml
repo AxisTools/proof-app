@@ -13,7 +13,11 @@ targets:
         script: |
           if [ ! -f "$SRCROOT/AxisHunt/Sounds/ambient.m4a" ]; then cat "$SRCROOT"/assets.b64.part-* | base64 -d > /tmp/ah-assets.zip && unzip -o -q /tmp/ah-assets.zip -d "$SRCROOT"; fi
     sources:
-      - AxisHunt
+      - path: AxisHunt
+        excludes:
+          - Sounds/**
+      - path: AxisHunt/Sounds
+        type: folder
     info:
       path: AxisHunt/Info.plist
       properties:
