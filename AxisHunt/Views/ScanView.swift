@@ -192,7 +192,7 @@ struct SpinComponent: Component {}
 final class SpinSystem: System {
     required init(scene: RealityKit.Scene) {}
     func update(context: RealityKit.SceneUpdateContext) {
-        for entity in context.entities(matching: .init(where: .has(SpinComponent.self)), updatingSystemWhen: .rendering) {
+        for entity in context.scene.performQuery(EntityQuery(where: .has(SpinComponent.self))) {
             entity.orientation *= simd_quatf(angle: Float(context.deltaTime) * 0.9, axis: [0, 1, 0])
             entity.position.y = sin(Float(Date().timeIntervalSince1970) * 2) * 0.05
         }
